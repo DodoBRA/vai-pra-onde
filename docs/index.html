@@ -28,6 +28,47 @@
 <div id="app"></div>
 <div id="avisos" role="status" aria-live="polite"></div>
 <noscript>Este app precisa de JavaScript ligado.</noscript>
+<script>
+// Socorro da abertura: funciona mesmo se os arquivos do app não carregarem. Nunca mexe em viagens, fotos ou login.
+(function () {
+  var CH = 'vpo-conserto';
+  function preso() { return document.querySelector('#splash:not([data-saindo])'); }
+  function tentou(v) { try { return v ? sessionStorage.setItem(CH, v) : sessionStorage.getItem(CH); } catch (e) { return '1'; } }
+  // Baixa o programa de novo, mas só joga a cópia antiga fora depois de confirmar que há internet.
+  function consertar() {
+    var limite = new Promise(function (_, nao) { setTimeout(function () { nao(new Error('demorou')); }, 8000); });
+    return Promise.race([fetch('sw.js?' + Date.now(), { cache: 'no-store' }), limite]).then(function (r) {
+      if (!r.ok) throw new Error('sem-resposta');
+      return caches.keys();
+    }).then(function (l) {
+      return Promise.all(l.filter(function (k) { return k.indexOf('vpo-casca-') === 0; }).map(function (k) { return caches.delete(k); }));
+    }).then(function () { return navigator.serviceWorker ? navigator.serviceWorker.getRegistrations() : []; })
+      .then(function (l) { return Promise.all(l.filter(function (r) { return document.baseURI.indexOf(r.scope) === 0; }).map(function (r) { return r.unregister(); })); })
+      .then(function () { location.reload(); });
+  }
+  function mostrar() {
+    var s = preso();
+    if (!s || s.querySelector('.socorro')) return;
+    var d = document.createElement('div');
+    d.className = 'socorro'; d.setAttribute('role', 'alert');
+    d.innerHTML = '<p>Está demorando mais que o normal. A internet pode estar fraca. Se não abrir, feche o app por completo e abra de novo.</p><button type="button" class="bt mel">Tentar de novo</button><button type="button" class="bt texto">Baixar o app de novo</button>';
+    s.removeAttribute('role'); s.appendChild(d);
+    var b = d.querySelectorAll('button'), p = d.querySelector('p');
+    b[0].onclick = function () { location.reload(); };
+    b[1].onclick = function () {
+      b[1].disabled = true; p.textContent = 'Baixando. Suas viagens continuam guardadas.';
+      consertar().catch(function () { b[1].disabled = false; p.textContent = 'Sem internet agora. Tente de novo quando o sinal voltar.'; });
+    };
+  }
+  setTimeout(mostrar, 12000);
+  // Arquivo do app faltando ou de versão misturada: baixa tudo de novo sozinho, uma vez só.
+  addEventListener('error', function (e) {
+    if (window.vpoLigou || !preso() || (e.target !== window && e.target.tagName !== 'SCRIPT')) return;
+    if (tentou()) return mostrar();
+    tentou('1'); consertar().catch(mostrar);
+  }, true);
+})();
+</script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>
