@@ -1,0 +1,180 @@
+import { FIREBASE, SPLASH_VIDEO, SPLASH_MINIMO } from './config.js';
+import { $, $$, esc, passou } from './util.js';
+import { ic } from './icones.js';
+import { S, viagem } from './estado.js';
+import { aviso } from './folha.js';
+import * as arq from './arquivos.js';
+import * as mapa from './mapa.js';
+import { previsao, situacao } from './clima.js';
+import { inicio, resumo, cabecalho, navegacao, TELAS, SECOES, BOTAO } from './secoes.js';
+import { ACOES, FORMS, ligar } from './acoes.js';
+
+const app = $('#app'), t0 = performance.now();
+const demo = ['localhost', '127.0.0.1'].includes(location.hostname) && !new URLSearchParams(location.search).has('nuvem');
+
+// ---------- abertura ----------
+if (SPLASH_VIDEO) {
+  const v = Object.assign(document.createElement('video'), { src: SPLASH_VIDEO, poster: 'img/splash.jpg', muted: true, loop: true, autoplay: true, playsInline: true });
+  v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+  v.onerror = () => v.remove();
+  $('.splash-midia').append(v);
+}
+function fecharSplash() {
+  const s = $('#splash');
+  if (!s || s.dataset.saindo) return;
+  s.dataset.saindo = 1;
+  setTimeout(() => { s.classList.add('sai'); setTimeout(() => s.remove(), 500); }, Math.max(0, SPLASH_MINIMO - (performance.now() - t0)));
+}
+
+// ---------- desenho ----------
+let marcado = false, ultimaRota = null;
+const rolagens = {};
+export function desenhar() {
+  if (marcado) return;
+  marcado = true;
+  queueMicrotask(() => { marcado = false; pintar(); });
+}
+ligar(desenhar);
+function lerRota() {
+  const [, a, id, sec] = location.hash.split('/');
+  return a === 'v' && id ? { tela: 'viagem', id: decodeURIComponent(id), sec: SECOES[sec] ? sec : '' } : { tela: 'inicio' };
+}
+function pintar() {
+  if (!S.eu) return;
+  S.rota = lerRota();
+  const chave = location.hash || '#/', mudou = chave !== ultimaRota, v = S.rota.id && viagem(S.rota.id);
+  if (S.rota.tela === 'viagem' && !v) {
+    if (S.viagens) { location.hash = '#/'; return; }
+    app.innerHTML = '<div class="gira" aria-label="Carregando"></div>'; return;
+  }
+  if (v) ouvirItens(v.id);
+  // O mapa não é refeito a cada mudança, só recebe os pontos novos.
+  if (S.rota.sec === 'mapa' && !mudou && mapa.montado(v.id)) { mapa.atualizar(S.itens[v.id] || []); mapaVazio(v); return; }
+  if (mudou) mapa.desmontar();
+
+  const guardados = $$('[data-rapido]', app).map(i => [i.dataset.rapido, i.value, i === document.activeElement, i.selectionStart]);
+  const { sec } = S.rota;
+  app.innerHTML = !v ? inicio() : !sec ? resumo(v) + navegacao(v, '')
+    : `${cabecalho(v, sec)}<main class="pagina sec-${sec}">${TELAS[sec](v)}</main>${BOTAO[sec] ? `<button class="fab" data-a="${BOTAO[sec][0]}">${ic('mais')} ${BOTAO[sec][1]}</button>` : ''}${navegacao(v, sec)}`;
+  app.classList.toggle('entra', mudou);
+  if (!mudou) for (const [k, val, foco, pos] of guardados) {
+    const i = $(`[data-rapido="${k}"]`, app);
+    if (i) { i.value = val; if (foco) { i.focus({ preventScroll: true }); try { i.setSelectionRange(pos, pos); } catch { /* tipo sem seleção */ } } }
+  }
+  arq.preencher(app);
+  if (mudou) {
+    ultimaRota = chave;
+    scrollTo(0, rolagens[chave] || 0);
+    if (sec === 'roteiro' && !rolagens[chave]) $('#dia-hoje')?.scrollIntoView({ block: 'center' });
+    if (v) atualizarClima(v);
+  }
+  if (sec === 'mapa') { mapa.montar($('#mapa'), v.id, S.itens[v.id] || []).catch(() => { $('#mapa').innerHTML = '<p class="legenda">O mapa precisa de internet para abrir.</p>'; }); mapaVazio(v); }
+}
+function mapaVazio(v) {
+  const n = (S.itens[v.id] || []).filter(i => i.tipo === 'roteiro' && i.dia && i.local?.lat != null).length;
+  $('.mapa-vazio').hidden = n > 0; $('.mapa-botoes').hidden = !n;
+}
+addEventListener('hashchange', () => { if (ultimaRota) rolagens[ultimaRota] = scrollY; $$('dialog').forEach(d => { d.close(); d.remove(); }); desenhar(); });
+
+// ---------- clima ----------
+const climaEm = {};
+async function atualizarClima(v) {
+  if (situacao(v) !== 'aberta') return;
+  const eu = climaEm[v.id] = Symbol();
+  const c = await previsao(v, S.itens[v.id] || []);
+  if (climaEm[v.id] !== eu || JSON.stringify(c) === JSON.stringify(S.clima[v.id] || {})) return;
+  S.clima[v.id] = c;
+  desenhar();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.rota.id && viagem(S.rota.id)) atualizarClima(viagem(S.rota.id)); });
+
+// ---------- dados em tempo real ----------
+const ouvintes = {};
+function ouvirItens(vid, tentativa = 0) {
+  if (ouvintes[vid]) return;
+  ouvintes[vid] = S.nuvem.ouvirItens(vid, l => {
+    tentativa = 0; S.itens[vid] = l; desenhar();
+    if (S.rota.id === vid && viagem(vid)) atualizarClima(viagem(vid));
+  }, e => {
+    // Viagem recém-criada pode ainda não ter chegado ao servidor: tenta de novo algumas vezes.
+    console.warn('itens', vid, e.code); delete ouvintes[vid];
+    if (viagem(vid) && tentativa < 8) setTimeout(() => viagem(vid) && ouvirItens(vid, tentativa + 1), 1000 * (tentativa + 1));
+  });
+}
+function receberViagens(l, doCache) {
+  S.viagens = l.filter(v => v.inicio && v.fim);
+  const ids = new Set(l.map(v => v.id));
+  for (const id of Object.keys(ouvintes)) if (!ids.has(id)) { ouvintes[id]?.(); delete ouvintes[id]; delete S.itens[id]; }
+  if (!doCache) arq.limparSemAcesso(ids);
+  S.viagens.filter(v => !passou(v)).forEach(v => ouvirItens(v.id));
+  desenhar(); fecharSplash();
+}
+const erroLeitura = e => { console.error(e); fecharSplash(); aviso('Não deu para carregar as viagens. Confira a internet.', 'erro'); };
+
+// ---------- login ----------
+function telaLogin(msg = '') {
+  app.innerHTML = `<main class="login"><img src="img/splash.jpg" alt="Vai Pra Onde?" width="1080" height="1080"><form><h1>Bora viajar?</h1>
+    <div class="campo"><label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required></div>
+    <div class="campo"><label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required></div>
+    <p class="erro" role="alert">${esc(msg)}</p><button class="bt cheio">Entrar</button><button type="button" class="bt texto" data-redefinir>Esqueci a senha</button></form></main>`;
+  const f = $('form', app), erro = $('.erro', app);
+  f.onsubmit = async e => {
+    e.preventDefault(); erro.textContent = ''; $('.bt', f).disabled = true;
+    try { await S.nuvem.entrar($('#email').value.trim(), $('#senha').value); }
+    catch (x) {
+      console.warn(x.code);
+      erro.textContent = { 'auth/network-request-failed': 'Sem internet. Tente de novo quando voltar o sinal.', 'auth/too-many-requests': 'Muitas tentativas. Espere alguns minutos.' }[x.code] || 'E-mail ou senha não conferem.';
+      $('.bt', f).disabled = false;
+    }
+  };
+  $('[data-redefinir]').onclick = async () => {
+    const m = $('#email').value.trim();
+    if (!m) { erro.textContent = 'Escreva seu e-mail acima e toque de novo.'; return; }
+    await S.nuvem.redefinir(m).catch(console.warn);
+    aviso('Se esse e-mail tiver conta, chega um link para criar outra senha.');
+  };
+  fecharSplash();
+}
+function telaRecado(titulo, texto, sair) {
+  app.innerHTML = `<main class="login"><img src="img/splash.jpg" alt="" width="1080" height="1080"><div class="recado"><h1>${esc(titulo)}</h1><p>${texto}</p>${sair ? '<button class="bt fraco">Sair</button>' : ''}</div></main>`;
+  if (sair) $('button', app).onclick = () => S.nuvem.sair().then(() => location.reload());
+  fecharSplash();
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]');
+  if (b && app.contains(b)) ACOES[b.dataset.a]?.(b);
+});
+document.addEventListener('submit', e => {
+  const f = e.target.closest('[data-form]');
+  if (!f) return;
+  e.preventDefault();
+  const t = f.texto.value.trim();
+  if (t) { f.texto.value = ''; FORMS[f.dataset.form](t); }
+});
+document.addEventListener('input', e => { if (e.target.matches('[data-busca]')) { S.busca = e.target.value; desenhar(); } });
+addEventListener('offline', () => aviso('Sem internet: suas mudanças sincronizam quando o sinal voltar'));
+
+async function comecar() {
+  if (demo) S.nuvem = await (await import('./demo.js')).criarDemo();
+  else if (!FIREBASE) return telaRecado('Quase lá!', 'O app ainda não foi conectado ao Firebase.');
+  else S.nuvem = await (await import('./nuvem.js')).criarNuvem(FIREBASE);
+  await arq.iniciar(S.nuvem);
+  let parar = [];
+  S.nuvem.aoEntrar(u => {
+    parar.forEach(f => f()); parar = []; S.usuario = u; S.eu = null;
+    if (!u) return telaLogin();
+    parar.push(S.nuvem.ouvirMembro(u.uid, (m, doCache) => {
+      if (!m) { if (!doCache) telaRecado('Falta liberar esta conta', `Crie em <b>membros</b>, no Firestore, um documento com este código:<br><code>${esc(u.uid)}</code>`, true); return; }
+      const primeira = !S.eu; S.eu = m.pessoa;
+      if (!primeira) return desenhar();
+      parar.push(S.nuvem.ouvirFamilia(f => { S.familia = f?.pessoas ? f : { pessoas: [] }; desenhar(); }, erroLeitura),
+        S.nuvem.ouvirViagens(u.uid, receberViagens, erroLeitura),
+        S.nuvem.ouvirModelos(u.uid, l => { S.modelos = l; }, console.warn));
+      desenhar();
+    }, erroLeitura));
+  });
+}
+comecar().catch(e => { console.error(e); telaRecado('Não deu para abrir', 'Confira a internet e abra o app de novo.'); });
+
+if ('serviceWorker' in navigator && (!demo || new URLSearchParams(location.search).has('sw'))) navigator.serviceWorker.register('sw.js').catch(console.warn);
