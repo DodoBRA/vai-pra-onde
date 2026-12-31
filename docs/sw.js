@@ -1,5 +1,5 @@
 // Mude VERSAO a cada publicação: é isso que faz os celulares pegarem a versão nova.
-const VERSAO = 'v4';
+const VERSAO = 'v5';
 const CASCA = `vpo-casca-${VERSAO}`;
 const FONTES = 'vpo-fontes';
 const FB = 'https://www.gstatic.com/firebasejs/12.6.0/';
@@ -8,7 +8,7 @@ const NPM = 'https://cdn.jsdelivr.net/npm/';
 const LOCAIS = [
   './', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/config.js', 'js/util.js', 'js/icones.js', 'js/folha.js', 'js/arquivos.js',
-  'js/nuvem.js', 'js/cofre.js', 'js/estado.js', 'js/acoes.js', 'js/secoes.js', 'js/mapa.js', 'js/clima.js', 'js/modelos.js', 'js/embarque.js', 'js/dinheiro.js',
+  'js/nuvem.js', 'js/cofre.js', 'js/estado.js', 'js/acoes.js', 'js/secoes.js', 'js/mapa.js', 'js/clima.js', 'js/modelos.js', 'js/embarque.js', 'js/cambio.js', 'js/reservas.js', 'js/dinheiro.js',
   'img/splash.jpg', 'img/capa-carro.jpg', 'img/capa-praia.jpg', 'img/capa-aviao.jpg', 'img/capa-cruzeiro.jpg',
   'img/favicon.png', 'img/icone-192.png',
 ];
