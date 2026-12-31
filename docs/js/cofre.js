@@ -1,5 +1,5 @@
 // Fotos e PDFs dentro do próprio Firestore (sem o Storage, que exige cartão).
-// Cada documento aceita até 1 MiB, então o arquivo é cortado em partes: viagens/{v}/arquivos/{nome}_{k}.
+// Cada documento aceita até 1 MiB, então o arquivo é cortado em partes: viagens/{v}/arquivos/{nome}_{k} (ou postais/{p}/...).
 // Usa a API REST para o conteúdo não passar pela cópia local do SDK, que é pequena e guarda o roteiro offline.
 const PARTE = 900_000;
 export const LIMITE = 900e6; // a cota grátis é 1 GiB; a sobra fica para o resto do app
@@ -15,7 +15,7 @@ const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 // api(sufixo, corpo?) chama a REST e lança erro com .status quando falha.
 export function criarCofre(api, projeto) {
   const raiz = `projects/${projeto}/databases/(default)/documents/`;
-  const doc = (caminho, k) => { const [, v, f] = caminho.split('/'); return `viagens/${v}/arquivos/${f}_${k}`; };
+  const doc = (caminho, k) => { const [col, id, f] = caminho.split('/'); return `${col}/${id}/arquivos/${f}_${k}`; };
   const soma = n => ({ transform: { document: raiz + 'familia/uso', fieldTransforms: [{ fieldPath: 'bytes', increment: { integerValue: String(n) } }] } });
   const gravar = writes => api(':commit', { writes });
   const ler = async (caminho, k, campos) => (await api(`/${doc(caminho, k)}?${campos.map(c => 'mask.fieldPaths=' + c).join('&')}`)).fields;

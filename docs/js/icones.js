@@ -46,3 +46,14 @@ const P = {
   pino: '<path d="M12 21c4.500-4.700 7-8 7-11a7 7 0 0 0-14 0c0 3 2.500 6.300 7 11z"/><circle cx="12" cy="10" r="2.500"/>',
 };
 export const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ''}</svg>`;
+// O mesmo desenho em formato de canvas, para as imagens dos stories e da câmera.
+export function caminhos(n) {
+  const r = [];
+  for (const [, tag, at] of (P[n] || '').matchAll(/<(path|circle|rect)([^>]*)>/g)) {
+    const v = k => +(at.match(new RegExp(`(?:^|\\s)${k}="([^"]+)"`))?.[1] || 0);
+    if (tag === 'path') r.push(at.match(/d="([^"]+)"/)[1]);
+    else if (tag === 'circle') r.push(`M${v('cx') - v('r')} ${v('cy')}a${v('r')} ${v('r')} 0 1 0 ${2 * v('r')} 0a${v('r')} ${v('r')} 0 1 0 ${-2 * v('r')} 0`);
+    else { const q = v('rx'), w = v('width') - 2 * q, h = v('height') - 2 * q; r.push(`M${v('x') + q} ${v('y')}h${w}a${q} ${q} 0 0 1 ${q} ${q}v${h}a${q} ${q} 0 0 1 ${-q} ${q}h${-w}a${q} ${q} 0 0 1 ${-q} ${-q}v${-h}a${q} ${q} 0 0 1 ${q} ${-q}z`); }
+  }
+  return r;
+}

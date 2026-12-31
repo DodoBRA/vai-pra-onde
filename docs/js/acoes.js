@@ -9,6 +9,8 @@ import { MODELOS, itensDoModelo } from './modelos.js';
 import { TRANSPORTES, meio, listaConfere, carimbo } from './embarque.js';
 import { SECOES, TIPOS_DOC, LUGARES, CATS, iconeDe, arquivosDaViagem, fotosDe } from './secoes.js';
 import * as cambio from './cambio.js';
+import { montar, mandar, postaisDe } from './postais.js';
+import { stories, camera } from './estudio.js';
 import { impresso, metaDe, nomeTrecho } from './reservas.js';
 
 let redesenhar = () => {};
@@ -74,6 +76,7 @@ async function editarViagem(v) {
   } else if (d.capa && antiga) arq.apagar(antiga).catch(console.warn);
   if (!v) location.hash = `#/v/${id}`;
 }
+async function apagarPostal(p) { if (p.foto) await S.nuvem.apagarArquivo(p.foto); await S.nuvem.apagarPostal(p.id); }
 async function apagarViagem(v) {
   if (!navigator.onLine) return aviso('Para apagar uma viagem é preciso ter internet.', 'erro');
   const l = S.itens[v.id] || [];
@@ -83,6 +86,7 @@ async function apagarViagem(v) {
   try {
     for (const i of l.filter(x => x.arq)) await arq.apagar(i.arq);
     if (v.capa?.arq) await arq.apagar(v.capa.arq);
+    for (const p of postaisDe(v).filter(x => x.dono === S.usuario.uid)) await apagarPostal(p);
     await Promise.all(l.map(i => S.nuvem.apagarItem(v.id, i.id)));
     await S.nuvem.apagarViagem(v.id);
     location.hash = '#/';
@@ -209,11 +213,11 @@ export const ACOES = {
   'nova-viagem': () => editarViagem(),
   async 'opcoes-viagem'() {
     const v = atual();
-    const r = await menu(v.nome, [{ valor: 'editar', texto: 'Editar viagem', icone: 'lapis' }, ...(souDono(v) ? [{ valor: 'apagar', texto: 'Apagar viagem', icone: 'lixo', perigo: true }] : [])]);
-    if (r === 'editar') editarViagem(v); else if (r === 'apagar') apagarViagem(v);
+    const r = await menu(v.nome, [{ valor: 'story', texto: 'Fazer story', icone: 'enviar' }, { valor: 'editar', texto: 'Editar viagem', icone: 'lapis' }, ...(souDono(v) ? [{ valor: 'apagar', texto: 'Apagar viagem', icone: 'lixo', perigo: true }] : [])]);
+    if (r === 'story') stories(v, 'contagem'); else if (r === 'editar') editarViagem(v); else if (r === 'apagar') apagarViagem(v);
   },
   async 'mais-secoes'() {
-    const v = atual(), l = ['voos', 'pendencias', 'mala', 'passeios', 'dinheiro', 'cofrinho', 'diario', 'clima'];
+    const v = atual(), l = ['voos', 'pendencias', 'mala', 'passeios', 'dinheiro', 'cofrinho', 'diario', 'postais', 'clima'];
     const r = await menu(v.nome, l.map(s => ({ valor: s, texto: SECOES[s], icone: iconeDe(s) })));
     if (r) location.hash = `#/v/${v.id}/${r}`;
   },
@@ -276,6 +280,15 @@ export const ACOES = {
     criar(vid(), { tipo: 'roteiro', passeio: i.id, texto: i.texto, dia: i.dia || '', hora: i.hora || '', diaFim: '', local: i.local || null, notas: i.notas || '' });
     aviso(i.dia ? 'Colocado no roteiro' : 'Colocado no roteiro, falta definir o dia');
   },
+  'novo-postal': () => montar(atual()),
+  'virar-postal': el => el.querySelector('.postal').classList.toggle('virado'),
+  'mandar-postal': el => mandar(el.dataset.id, S.postais.find(p => p.id === el.dataset.id)),
+  async 'apagar-postal'(el) {
+    const p = S.postais.find(x => x.id === el.dataset.id);
+    if (await confirmar({ titulo: 'Apagar o postal?', texto: `O link que você mandou para ${p.para} para de funcionar. Não dá para desfazer.` })) apagarPostal(p).then(() => aviso('Postal apagado'), e => { console.error(e); aviso('Não deu para apagar. Confira a internet.', 'erro'); });
+  },
+  stories: el => stories(el.dataset.id === 'contagem' || S.rota.id ? atual() : null, el.dataset.id),
+  camera() { const v = atual(); camera(v, async (f, texto) => { const id = S.nuvem.novoId(), a = await subir(v.id, id, f, { foto: true }); if (a) { gravar(v.id, id, { tipo: 'foto', dia: diaPadrao(v), texto, arq: a, ordem: Date.now(), autor: S.eu }); aviso('Foto no diário'); } }); },
   'ver-pessoa'(el) { if (S.rota.tela === 'passaporte') S.pessoaPass = el.dataset.id; else S.pessoaMundo = el.dataset.id; redesenhar(); },
   'ver-mapa'(el) { S.mapaMundo = el.dataset.id; redesenhar(); },
   'novo-lugar': () => editarLugar(), 'editar-lugar': el => editarLugar(S.lugares.find(l => l.id === el.dataset.id)),

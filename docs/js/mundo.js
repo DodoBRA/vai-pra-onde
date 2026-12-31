@@ -17,6 +17,7 @@ try {
 } catch { /* navegador antigo: usa só o contorno */ }
 let desenho = null, formas = null;
 export const brasilPronto = () => !!formas;
+export const contornos = () => (formas || []).map(f => ({ id: f.id, d: f.getAttribute('d') }));
 export async function carregarBrasil() {
   if (formas) return;
   desenho = await (await fetch('img/brasil.svg')).text();
@@ -100,6 +101,7 @@ function arteSelo(s) {
 export const NAV = [['', 'casa', 'Viagens'], ['cofrinho', 'porco', 'Cofrinho'], null, ['mundo', 'mundo', 'Mundo'], ['passaporte', 'passaporte', 'Passaporte']];
 export const navegacaoGeral = tela => `<nav class="abas gerais">${NAV.map(n => n ? `<a href="#/${n[0]}" ${n[0] === tela ? 'aria-current="page"' : ''}>${ic(n[1])}<span>${n[2]}</span></a>` : `<button class="centro" data-a="nova-viagem" aria-label="Nova viagem">${ic('mais')}</button>`).join('')}</nav>`;
 const topo = (rot, titulo) => `<header class="titulao"><span class="rot">${rot}</span><h1>${titulo}</h1></header>`;
+const postar = q => `<button class="bt mini mel" data-a="stories" data-id="${q}">${ic('enviar')} Fazer story</button>`;
 const gente = (sel, todos) => `<div class="gente">${todos ? `<button data-a="ver-pessoa" data-id="" aria-pressed="${!sel}"><span>Todos</span></button>` : ''}${S.familia.pessoas.map(p => `<button data-a="ver-pessoa" data-id="${esc(p.id)}" aria-pressed="${p.id === sel}"><span class="bola" style="--cor:${esc(p.cor || '#7b8ca3')}">${esc(p.nome[0])}</span><span>${esc(p.nome)}</span></button>`).join('')}</div>`;
 
 function mapaBrasil(d) {
@@ -115,7 +117,7 @@ export function mundo() {
     <div class="contas">${cartao('mapa', `${d.ufs.size}<small>/27</small>`, 'Estados', 'c1')}${cartao('mundo', d.paises.size, d.paises.size === 1 ? 'País' : 'Países', 'c2')}${cartao('casa', d.cidades, d.cidades === 1 ? 'Cidade' : 'Cidades', 'c3')}${cartao('aviao', d.km.toLocaleString('pt-BR'), 'Km', 'c4')}</div>
     ${S.familia.casa?.lat == null ? `<button class="alerta" data-a="marcar-casa">${ic('casa')}<span>Marque onde fica a casa de vocês para contar os quilômetros.</span></button>` : ''}
     <section class="bloco"><header><div class="alterna"><button data-a="ver-mapa" data-id="brasil" aria-pressed="${S.mapaMundo !== 'mundo'}">Brasil</button><button data-a="ver-mapa" data-id="mundo" aria-pressed="${S.mapaMundo === 'mundo'}">Mundo</button></div><button class="bt mini" data-a="novo-lugar">${ic('mais')} Lugar</button></header>
-      ${S.mapaMundo === 'mundo' ? '<div id="mapa-mundo"></div>' : mapaBrasil(d)}<p class="legendinha"><i class="foi"></i>Já fomos <i class="quer"></i>Sonhamos</p></section>
+      ${S.mapaMundo === 'mundo' ? '<div id="mapa-mundo"></div>' : mapaBrasil(d)}<p class="legendinha"><i class="foi"></i>Já fomos <i class="quer"></i>Sonhamos</p>${postar('mundo')}</section>
     ${d.sonhos.length ? `<h2 class="secao">Sonhos</h2><ul class="lista">${d.sonhos.map(linha).join('')}</ul>` : ''}${d.marcados.length ? `<h2 class="secao">Marcados no mapa</h2><ul class="lista">${d.marcados.map(linha).join('')}</ul>` : ''}
     ${!d.sonhos.length && !d.marcados.length ? '<p class="legenda">As viagens que já terminaram entram sozinhas. Em “+ Lugar” dá para marcar lugares de antes do app e os que vocês sonham conhecer.</p>' : ''}</main>${navegacaoGeral('mundo')}`;
 }
@@ -126,7 +128,7 @@ export function passaporte() {
   const marcas = [...d.viagens.map(v => [v.inicio, carimbo(v)]), ...d.marcados.map(l => [String(l.ano || '0'), carimboDe({ semente: l.id, icone: 'pino', titulo: l.local.nome.split(',')[0], sub: l.ano || onde(l.local).pais })])].sort((a, b) => b[0].localeCompare(a[0])).map(x => x[1]);
   const volta = Math.min(100, d.km / 40075 * 100), aCarimbar = d.viagens.filter(v => !v.carimbo).length;
   return `<main class="pagina inicio">${gente(q)}<section class="capa-pass"><img src="img/icone-192.png" alt="" width="84" height="84"><span class="rot">República da nossa família</span><b>Passaporte</b><h1>${esc(pessoa(q).nome)}</h1>
-      <div><span><strong>${marcas.length}</strong>${marcas.length === 1 ? 'Carimbo' : 'Carimbos'}</span><span><strong>${n}<small>/${sl.length}</small></strong>Selos</span></div></section>
+      <div><span><strong>${marcas.length}</strong>${marcas.length === 1 ? 'Carimbo' : 'Carimbos'}</span><span><strong>${n}<small>/${sl.length}</small></strong>Selos</span></div>${postar('passaporte')}</section>
     <section class="bloco folha-pass"><header><span class="rot">Carimbos</span><span class="rot">Pág. 01</span></header>${marcas.length ? `<div class="marcas">${marcas.join('')}</div>` : `<div class="vazio">${ic('carimbo')}<h3>Esperando o primeiro carimbo</h3><p>Ele chega quando a primeira viagem terminar, ou marcando em Mundo um lugar onde já foram.</p></div>`}${aCarimbar ? `<p class="legenda">${plural(aCarimbar, 'viagem ainda não foi carimbada', 'viagens ainda não foram carimbadas')} à mão. Abra a viagem e toque em Carimbar.</p>` : ''}</section>
     <section class="bloco"><header><div><span class="rot">Volta ao mundo</span><h2>${d.km.toLocaleString('pt-BR')} km viajados</h2></div><span class="pilula">${Math.floor(volta)}%</span></header><div class="barra"><i style="width:${volta}%"></i></div><p class="legenda">${volta >= 100 ? 'Volta completa!' : `Faltam ${(40075 - d.km).toLocaleString('pt-BR')} km para dar uma volta na Terra.`}</p></section>
     <h2 class="secao">Coleção de <em>selos</em></h2><div class="selos">${sl.map(s => `<article class="${s.ok ? '' : 'falta'}">${arteSelo(s)}<strong>${esc(s.nome)}</strong><small>${s.ok ? 'Conquistado' : s.m > 1 ? `${s.n.toLocaleString('pt-BR')} de ${s.m.toLocaleString('pt-BR')}` : 'Bloqueado'}</small></article>`).join('')}</div></main>${navegacaoGeral('passaporte')}`;

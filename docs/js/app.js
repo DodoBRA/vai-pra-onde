@@ -10,6 +10,7 @@ import { inicio, resumo, cabecalho, navegacao, TELAS, SECOES, BOTAO } from './se
 import { ACOES, FORMS, ligar } from './acoes.js';
 import { fase, faltam } from './embarque.js';
 import * as cambio from './cambio.js';
+import { abrirPublico, publicoNuvem } from './postais.js';
 import { mundo, passaporte, cofres, carregarBrasil, brasilPronto, pontosMundo } from './mundo.js';
 import { centavos, reais } from './util.js';
 
@@ -84,7 +85,7 @@ function mapaVazio(v) {
   const n = (S.itens[v.id] || []).filter(i => ['roteiro', 'estadia'].includes(i.tipo) && i.dia && i.local?.lat != null).length;
   $('.mapa-vazio').hidden = n > 0; $('.mapa-botoes').hidden = !n;
 }
-addEventListener('hashchange', () => { if (ultimaRota) rolagens[ultimaRota] = scrollY; $$('dialog').forEach(d => { d.close(); d.remove(); }); desenhar(); });
+addEventListener('hashchange', e => { if ([e.oldURL, e.newURL].some(x => x.includes('#/p/'))) return location.reload(); if (ultimaRota) rolagens[ultimaRota] = scrollY; $$('dialog').forEach(d => { d.close(); d.remove(); }); desenhar(); });
 
 // Contagem do cartão de embarque e hora local andam sozinhas; na virada do dia a tela é refeita.
 let diaAtual = new Date().getDate();
@@ -177,6 +178,12 @@ addEventListener('offline', () => aviso('Sem internet: suas mudanças sincroniza
 
 async function comecar() {
   if (demo) S.nuvem = await (await import('./demo.js')).criarDemo();
+  const [, tela, id, modo] = location.hash.split('/');
+  if (tela === 'p' && id) { // postal recebido: abre sem login e sem carregar o resto
+    await abrirPublico(app, decodeURIComponent(id), demo ? S.nuvem.publico : publicoNuvem(FIREBASE.projectId), modo !== 'ver');
+    return fecharSplash();
+  }
+  if (demo) { /* já criada acima */ }
   else if (!FIREBASE) return telaRecado('Quase lá!', 'O app ainda não foi conectado ao Firebase.');
   else S.nuvem = await (await import('./nuvem.js')).criarNuvem(FIREBASE);
   await arq.iniciar(S.nuvem);
@@ -191,6 +198,7 @@ async function comecar() {
       parar.push(S.nuvem.ouvirFamilia(f => { S.familia = f?.pessoas ? f : { pessoas: [] }; desenhar(); }, erroLeitura),
         S.nuvem.ouvirViagens(u.uid, receberViagens, erroLeitura),
         S.nuvem.ouvirLugares(u.uid, l => { S.lugares = l.filter(x => x.local?.nome); desenhar(); }, console.warn),
+        S.nuvem.ouvirPostais(u.uid, l => { S.postais = l; desenhar(); }, console.warn),
         S.nuvem.ouvirModelos(u.uid, l => { S.modelos = l; }, console.warn));
       desenhar();
     }, erroLeitura));

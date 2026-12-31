@@ -2,7 +2,7 @@ import { aviso } from './folha.js';
 
 export const S = {
   nuvem: null, usuario: null, eu: null, familia: { pessoas: [] },
-  viagens: null, itens: {}, modelos: [], lugares: [], clima: {}, rota: { tela: 'inicio' }, busca: null, pessoaMala: null,
+  viagens: null, itens: {}, modelos: [], lugares: [], postais: [], clima: {}, rota: { tela: 'inicio' }, busca: null, pessoaMala: null,
 };
 const CORES = ['#0a84e8', '#ec6f93', '#ffb71b', '#2fa84f', '#8a5cf0'];
 export const pessoa = id => {

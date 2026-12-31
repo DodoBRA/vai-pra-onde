@@ -39,7 +39,7 @@ export async function esquecer(caminho) {
 }
 // Remove deste aparelho os arquivos de viagens que esta pessoa não pode mais ver.
 export async function limparSemAcesso(ids) {
-  for (const c of [...offline]) if (!ids.has(c.split('/')[1])) await esquecer(c);
+  for (const c of [...offline]) if (c.startsWith('viagens/') && !ids.has(c.split('/')[1])) await esquecer(c);
 }
 export async function limparTudo() { offline.clear(); await caches.delete(CACHE); }
 

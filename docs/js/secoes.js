@@ -8,6 +8,7 @@ import { resumo as contas, acertos } from './dinheiro.js';
 import { fase, passe, painel, carimbo } from './embarque.js';
 import { voos, cofrinho, reservasDoDia, linhaReserva, guardado, metaDe } from './reservas.js';
 import { naMoeda } from './cambio.js';
+import { postais, postaisDe } from './postais.js';
 import { navegacaoGeral } from './mundo.js';
 
 export const LUGARES = { passeio: 'Passeios', comida: 'Comidas', praia: 'Praias e natureza', compras: 'Compras', outro: 'Outros' };
@@ -15,9 +16,9 @@ export const CATS = { comida: ['Comida', '#ddbb5f'], hospedagem: ['Hospedagem', 
 
 export const SECOES = {
   roteiro: 'Roteiro', mapa: 'Mapa', voos: 'Voos e estadia', mala: 'Mala', passeios: 'Lugares e passeios', docs: 'Documentos',
-  dinheiro: 'Dinheiro', cofrinho: 'Cofrinho', diario: 'Diário de fotos', clima: 'Clima', pendencias: 'Pendências',
+  dinheiro: 'Dinheiro', cofrinho: 'Cofrinho', diario: 'Diário de fotos', postais: 'Postais', clima: 'Clima', pendencias: 'Pendências',
 };
-const ICONE = { passeios: 'passeio', voos: 'aviao', cofrinho: 'porco' };
+const ICONE = { passeios: 'passeio', voos: 'aviao', cofrinho: 'porco', postais: 'postal' };
 export const iconeDe = s => ICONE[s] || s;
 export const TIPOS_DOC = { passagem: 'Passagens', hotel: 'Hospedagem', carro: 'Aluguel de carro', ingresso: 'Ingressos', outro: 'Outros' };
 
@@ -64,6 +65,7 @@ function detalheBloco(v, s) {
     case 'passeios': { const p = n('passeio'), c = p.filter(i => i.comprado).length; return p.length ? `${plural(c, 'comprado', 'comprados')}, ${plural(p.length - c, 'ideia', 'ideias')}` : 'Guardar ideias'; }
     case 'voos': { const a = n('voo').length, b = n('estadia').length; return a + b ? [a && plural(a, 'trecho', 'trechos'), b && plural(b, 'estadia', 'estadias')].filter(Boolean).join(', ') : 'Adicionar reservas'; }
     case 'cofrinho': { const m = metaDe(v); return m ? `Guardado ${reais(guardado(v))}` : 'Definir meta'; }
+    case 'postais': { const q = postaisDe(v).length; return q ? plural(q, 'postal', 'postais') : 'Mandar o primeiro'; }
     case 'docs': { const q = n('doc').length; return q ? plural(q, 'arquivo', 'arquivos') : 'Anexar PDFs'; }
     case 'dinheiro': { const t = contas(S.itens[v.id] || []).total; return t ? reais(t) : v.orcamento ? `Previsto ${reais(v.orcamento)}` : 'Definir orçamento'; }
     case 'diario': { const q = n('foto').length; return q ? plural(q, 'foto', 'fotos') : 'Álbum vazio'; }
@@ -73,7 +75,7 @@ function detalheBloco(v, s) {
 }
 export function resumo(v) {
   const p = progresso(v), h = hoje(), dia = h >= v.inicio && !passou(v) ? h : null, f = fase(v);
-  const ordem = passou(v) ? ['diario', 'roteiro', 'mapa', 'dinheiro', 'voos', 'docs', 'passeios', 'mala', 'cofrinho', 'clima', 'pendencias'] : Object.keys(SECOES);
+  const ordem = passou(v) ? ['diario', 'postais', 'roteiro', 'mapa', 'dinheiro', 'voos', 'docs', 'passeios', 'mala', 'cofrinho', 'clima', 'pendencias'] : Object.keys(SECOES);
   return `<main class="pagina viagem"><div class="heroi">${capa(v)}<div class="topo"><a class="redondo" href="#/" aria-label="Voltar para o início">${ic('voltar')}</a>${selo(v)}<button class="redondo" data-a="opcoes-viagem" aria-label="Opções da viagem">${ic('menu')}</button></div>
       <div class="base"><span class="conta ${dia ? 'agora' : ''}">${esc(contagem(v))}</span><h1>${esc(v.nome)}</h1><p>${esc(fmtPeriodo(v.inicio, v.fim))}</p><div class="bolas">${(v.pessoas || []).map(bola).join('')}</div></div>${v.carimbo ? `<div class="no-heroi">${carimbo(v)}</div>` : ''}</div>
     <div class="folga">
@@ -167,8 +169,8 @@ export function dinheiro(v) {
 export const fotosDe = v => itens(v.id, 'foto').sort((a, b) => (a.dia || '').localeCompare(b.dia || '') || a.ordem - b.ordem);
 function album(v) {
   const u = linkAlbum(v.album);
-  return u ? `<div class="acoes album"><a class="bt" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${ic('diario')} ${u.includes('drive.google.com') ? 'Álbum no Drive' : 'Álbum no Google Fotos'}</a><button class="redondo" data-a="album" aria-label="Mudar o link do álbum">${ic('lapis')}</button></div>`
-    : `<div class="acoes album"><button class="bt fraco" data-a="album">${ic('link')} Ligar álbum do Drive</button></div>`;
+  return u ? `<div class="acoes album"><a class="bt" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${ic('diario')} ${u.includes('drive.google.com') ? 'Álbum no Drive' : 'Álbum no Google Fotos'}</a><button class="redondo" data-a="album" aria-label="Mudar o link do álbum">${ic('lapis')}</button><button class="bt fraco" data-a="camera">${ic('estrela')} Câmera</button></div>`
+    : `<div class="acoes album"><button class="bt fraco" data-a="album">${ic('link')} Álbum do Drive</button><button class="bt fraco" data-a="camera">${ic('estrela')} Câmera</button></div>`;
 }
 export function diario(v) {
   const l = fotosDe(v);
@@ -186,6 +188,6 @@ export function clima(v) {
     ${falta ? `<p class="legenda">${plural(falta, 'dia ainda está fora', 'dias ainda estão fora')} do alcance da previsão.</p>` : ''}<p class="legenda">Atualizado ${new Date(Math.min(...dias.map(d => c[d].em))).toLocaleString('pt-BR', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}. Dados: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></p>`;
 }
 
-export const BOTAO = { roteiro: ['nova-atividade', 'Atividade'], passeios: ['novo-passeio', 'Lugar ou ideia'], docs: ['novo-doc', 'Documento'], dinheiro: ['novo-gasto', 'Gasto'], cofrinho: ['novo-deposito', 'Depósito'], diario: ['novas-fotos', 'Fotos'] };
-export const TELAS = { roteiro, mapa: mapaTela, voos, cofrinho, mala, passeios, docs, dinheiro, diario, clima, pendencias };
+export const BOTAO = { roteiro: ['nova-atividade', 'Atividade'], passeios: ['novo-passeio', 'Lugar ou ideia'], docs: ['novo-doc', 'Documento'], dinheiro: ['novo-gasto', 'Gasto'], cofrinho: ['novo-deposito', 'Depósito'], diario: ['novas-fotos', 'Fotos'], postais: ['novo-postal', 'Novo postal'] };
+export const TELAS = { roteiro, mapa: mapaTela, voos, cofrinho, mala, passeios, docs, dinheiro, diario, postais, clima, pendencias };
 export { souDono };
