@@ -17,6 +17,19 @@ function carregar() {
 export const montado = id => dono === id && !!mapa;
 export function desmontar() { cancelAnimationFrame(anim); anim = 0; mapa?.remove(); mapa = null; dono = null; assinatura = ''; }
 
+let globo;
+export async function montarMundo(el, pts) {
+  L = await carregar();
+  if (!el.isConnected) return;
+  globo?.remove();
+  globo = L.map(el, { zoomControl: false, worldCopyJump: true, minZoom: 1 }).setView([5, -30], 1);
+  globo.attributionControl.setPrefix(false);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(globo);
+  for (const p of pts) if (p.lat != null) L.marker([p.lat, p.lng], { title: p.nome, icon: L.divIcon({ className: `pinho ${p.tipo}`, html: ic(p.tipo === 'fui' ? 'pino' : 'coracao'), iconSize: [28, 28], iconAnchor: [14, 26] }) }).bindPopup(`<strong>${esc(p.nome.split(',')[0])}</strong>`).addTo(globo);
+  const b = pts.filter(p => p.lat != null).map(p => [p.lat, p.lng]);
+  if (b.length) globo.fitBounds(b, { padding: [40, 40], maxZoom: 6, animate: false });
+}
+
 export function agrupar(itens) {
   const r = [];
   itens.filter(i => ['roteiro', 'estadia'].includes(i.tipo) && i.dia && i.local?.lat != null).sort(ordenar).forEach((i, n) => {

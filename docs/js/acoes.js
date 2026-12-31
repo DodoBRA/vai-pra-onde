@@ -132,6 +132,17 @@ async function editarDoc(v, i) {
     if (a) gravar(v.id, id, { tipo: 'doc', ordem: Date.now(), autor: S.eu, cat: r.v.cat, texto: r.v.texto ? r.v.texto + (r.v.arquivos.length > 1 ? ` ${n + 1}` : '') : f.name.replace(/\.[^.]+$/, ''), arq: a });
   }
 }
+async function editarLugar(l) {
+  const r = await formulario({ titulo: l ? 'Editar lugar' : 'Marcar no mapa', excluir: l && 'Tirar do mapa', valores: l || { tipo: 'fui', quem: S.familia.pessoas.map(p => p.id) },
+    campos: [{ nome: 'local', rotulo: 'Cidade', tipo: 'local', dica: 'Cidade, estado ou país', obrigatorio: true }, { nome: 'tipo', rotulo: 'Este lugar é', tipo: 'escolha', opcoes: [{ valor: 'fui', texto: 'Já fomos', icone: 'pino' }, { valor: 'sonho', texto: 'Sonho', icone: 'coracao' }] },
+      { nome: 'quem', rotulo: 'De quem', tipo: 'varios', opcoes: S.familia.pessoas.map(p => ({ valor: p.id, texto: p.nome })), obrigatorio: true }, { nome: 'ano', rotulo: 'Ano', dica: 'Ex.: 2019' }],
+    validar: x => x.local.lat == null ? 'Toque em Achar e escolha a cidade na lista.' : x.ano && !/^(19|20)\d\d$/.test(x.ano) ? 'Escreva o ano com quatro números.' : '' });
+  const falhou = e => { console.error(e); aviso('Não deu para salvar.', 'erro'); };
+  if (r?.acao === 'excluir') { if (await confirmar({ titulo: 'Tirar do mapa?', texto: `“${l.local.nome.split(',')[0]}” sai do mapa e do passaporte de todos.`, sim: 'Tirar' })) S.nuvem.apagarLugar(l.id).catch(falhou); return; }
+  if (!r) return;
+  S.nuvem.salvarLugar(l?.id || S.nuvem.novoId(), { ...r.v, eraSonho: !!(l?.eraSonho || (l?.tipo === 'sonho' && r.v.tipo === 'fui')), ...(l ? {} : { dono: S.usuario.uid, visibilidade: 'compartilhada' }) }).catch(falhou);
+  aviso(r.v.tipo === 'fui' ? 'Carimbado no passaporte' : 'Sonho marcado');
+}
 const numero = s => parseFloat(String(s || '').replace(/\.(?=.*,)/g, '').replace(',', '.'));
 // Reservas têm um arquivo opcional junto, como o voucher dos passeios.
 async function salvarReserva(v, i, tipo, { arquivo, ...d }) {
@@ -265,6 +276,13 @@ export const ACOES = {
     criar(vid(), { tipo: 'roteiro', passeio: i.id, texto: i.texto, dia: i.dia || '', hora: i.hora || '', diaFim: '', local: i.local || null, notas: i.notas || '' });
     aviso(i.dia ? 'Colocado no roteiro' : 'Colocado no roteiro, falta definir o dia');
   },
+  'ver-pessoa'(el) { if (S.rota.tela === 'passaporte') S.pessoaPass = el.dataset.id; else S.pessoaMundo = el.dataset.id; redesenhar(); },
+  'ver-mapa'(el) { S.mapaMundo = el.dataset.id; redesenhar(); },
+  'novo-lugar': () => editarLugar(), 'editar-lugar': el => editarLugar(S.lugares.find(l => l.id === el.dataset.id)),
+  async 'marcar-casa'() {
+    const r = await formulario({ titulo: 'Onde fica a casa de vocês?', valores: { casa: S.familia.casa }, campos: [{ nome: 'casa', rotulo: 'Cidade', tipo: 'local', dica: 'Cidade, estado', obrigatorio: true }], validar: x => x.casa.lat == null ? 'Toque em Achar e escolha a cidade.' : '' });
+    if (r) S.nuvem.salvarFamilia({ casa: r.v.casa }).catch(e => { console.error(e); aviso('Não deu para salvar.', 'erro'); });
+  },
   filtrar(el) { S.filtro = el.dataset.id; redesenhar(); },
   'novo-voo': () => editarVoo(atual()), 'editar-voo': el => editarVoo(atual(), item(vid(), el.dataset.id)),
   'nova-estadia': () => editarEstadia(atual()), 'editar-estadia': el => editarEstadia(atual(), item(vid(), el.dataset.id)),
@@ -330,11 +348,12 @@ export const ACOES = {
   },
   enquadrar: () => mapa.enquadrar(),
   async conta() {
-    const r = await menu(S.usuario.email || pessoa(S.eu).nome, [{ valor: 'importar', texto: 'Importar viagens de um arquivo', icone: 'enviar' }, { valor: 'validades', texto: 'Validade dos documentos', icone: 'passaporte' }, { valor: 'espaco', texto: 'Espaço de fotos e PDFs', icone: 'docs' }, { valor: 'sair', texto: 'Sair da conta', icone: 'voltar' }]);
+    const r = await menu(S.usuario.email || pessoa(S.eu).nome, [{ valor: 'importar', texto: 'Importar viagens de um arquivo', icone: 'enviar' }, { valor: 'validades', texto: 'Validade dos documentos', icone: 'passaporte' }, { valor: 'casa', texto: 'Onde fica a nossa casa', icone: 'casa' }, { valor: 'espaco', texto: 'Espaço de fotos e PDFs', icone: 'docs' }, { valor: 'sair', texto: 'Sair da conta', icone: 'voltar' }]);
     if (r === 'importar') {
       const f = await formulario({ titulo: 'Importar viagens', salvar: 'Importar', campos: [{ nome: 'arquivo', rotulo: 'Arquivo de viagens (.json)', tipo: 'arquivo', aceita: '.json,application/json', obrigatorio: true }] });
       if (f) try { importar(JSON.parse(await f.v.arquivo.text())); } catch (e) { console.error(e); aviso('Este arquivo não é uma lista de viagens válida.', 'erro'); }
     } else if (r === 'validades') ACOES.validades();
+    else if (r === 'casa') ACOES['marcar-casa']();
     else if (r === 'espaco') {
       try { const mb = Math.ceil(await S.nuvem.espaco() / 1e6); aviso(`Usados ${mb} MB de ${LIMITE / 1e6} MB grátis`); } catch (e) { console.error(e); aviso('Não deu para ver o espaço. Confira a internet.', 'erro'); }
     } else if (r === 'sair' && await confirmar({ titulo: 'Sair da conta?', texto: 'Os documentos baixados para offline saem deste celular. Na nuvem continua tudo guardado.', sim: 'Sair' })) {

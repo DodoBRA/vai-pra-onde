@@ -10,6 +10,7 @@ import { inicio, resumo, cabecalho, navegacao, TELAS, SECOES, BOTAO } from './se
 import { ACOES, FORMS, ligar } from './acoes.js';
 import { fase, faltam } from './embarque.js';
 import * as cambio from './cambio.js';
+import { mundo, passaporte, cofres, carregarBrasil, brasilPronto, pontosMundo } from './mundo.js';
 import { centavos, reais } from './util.js';
 
 const app = $('#app'), t0 = performance.now();
@@ -40,8 +41,9 @@ export function desenhar() {
 ligar(desenhar);
 function lerRota() {
   const [, a, id, sec] = location.hash.split('/');
-  return a === 'v' && id ? { tela: 'viagem', id: decodeURIComponent(id), sec: SECOES[sec] ? sec : '' } : { tela: 'inicio' };
+  return a === 'v' && id ? { tela: 'viagem', id: decodeURIComponent(id), sec: SECOES[sec] ? sec : '' } : { tela: GERAIS[a] ? a : 'inicio' };
 }
+const GERAIS = { mundo, passaporte, cofrinho: cofres };
 function pintar() {
   if (!S.eu) return;
   S.rota = lerRota();
@@ -51,13 +53,17 @@ function pintar() {
     app.innerHTML = '<div class="gira" aria-label="Carregando"></div>'; return;
   }
   if (v) ouvirItens(v.id);
+  if (GERAIS[S.rota.tela]) {
+    (S.viagens || []).forEach(x => ouvirItens(x.id)); // selos e cofrinho olham todas as viagens
+    if (!brasilPronto()) carregarBrasil().then(desenhar).catch(console.warn);
+  }
   // O mapa não é refeito a cada mudança, só recebe os pontos novos.
   if (S.rota.sec === 'mapa' && !mudou && mapa.montado(v.id)) { mapa.atualizar(S.itens[v.id] || []); mapaVazio(v); return; }
   if (mudou) mapa.desmontar();
 
   const guardados = $$('[data-rapido]', app).map(i => [i.dataset.rapido, i.value, i === document.activeElement, i.selectionStart]);
   const { sec } = S.rota;
-  app.innerHTML = !v ? inicio() : !sec ? resumo(v) + navegacao(v, '')
+  app.innerHTML = GERAIS[S.rota.tela] ? GERAIS[S.rota.tela]() : !v ? inicio() : !sec ? resumo(v) + navegacao(v, '')
     : `${cabecalho(v, sec)}<main class="pagina sec-${sec}">${TELAS[sec](v)}</main>${BOTAO[sec] ? `<button class="fab" data-a="${BOTAO[sec][0]}">${ic('mais')} ${BOTAO[sec][1]}</button>` : ''}${navegacao(v, sec)}`;
   app.classList.toggle('entra', mudou);
   if (!mudou) for (const [k, val, foco, pos] of guardados) {
@@ -65,6 +71,7 @@ function pintar() {
     if (i) { i.value = val; if (foco) { i.focus({ preventScroll: true }); try { i.setSelectionRange(pos, pos); } catch { /* tipo sem seleção */ } } }
   }
   arq.preencher(app);
+  if ($('#mapa-mundo')) mapa.montarMundo($('#mapa-mundo'), pontosMundo()).catch(() => { $('#mapa-mundo').innerHTML = '<p class="legenda">O mapa precisa de internet para abrir.</p>'; });
   if (mudou) {
     ultimaRota = chave;
     scrollTo(0, rolagens[chave] || 0);
@@ -183,6 +190,7 @@ async function comecar() {
       if (!primeira) return desenhar();
       parar.push(S.nuvem.ouvirFamilia(f => { S.familia = f?.pessoas ? f : { pessoas: [] }; desenhar(); }, erroLeitura),
         S.nuvem.ouvirViagens(u.uid, receberViagens, erroLeitura),
+        S.nuvem.ouvirLugares(u.uid, l => { S.lugares = l.filter(x => x.local?.nome); desenhar(); }, console.warn),
         S.nuvem.ouvirModelos(u.uid, l => { S.modelos = l; }, console.warn));
       desenhar();
     }, erroLeitura));

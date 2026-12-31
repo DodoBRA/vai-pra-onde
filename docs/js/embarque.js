@@ -124,7 +124,8 @@ function conversor(v) {
 
 // ---------- carimbo ----------
 const TINTAS = ['#a9655c', '#53698a', '#3f7d72', '#9a7a22'];
-export function carimbo(v, classe = '') {
-  const n = [...v.id].reduce((s, c) => s + c.charCodeAt(0), 0), m = meio(v);
-  return `<span class="carimbo ${n % 3 === 1 ? 'redondo-c' : ''} ${classe}" style="--t:${TINTAS[n % 4]}">${ic(m, m)}<b>${esc(destino(v))}</b>${esc(fmtPeriodo(v.inicio, v.fim).replace(/ de (\d{4})$/, ' $1'))}</span>`;
+export function carimboDe({ semente, icone, titulo, sub }, classe = '') {
+  const n = [...semente].reduce((s, c) => s + c.charCodeAt(0), 0);
+  return `<span class="carimbo ${n % 3 === 1 ? 'redondo-c' : ''} ${classe}" style="--t:${TINTAS[n % 4]}">${ic(icone, icone)}<b>${esc(titulo)}</b>${esc(sub)}</span>`;
 }
+export const carimbo = (v, classe) => carimboDe({ semente: v.id, icone: meio(v), titulo: destino(v), sub: fmtPeriodo(v.inicio, v.fim).replace(/ de (\d{4})$/, ' $1') }, classe);

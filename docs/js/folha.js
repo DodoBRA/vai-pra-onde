@@ -72,7 +72,7 @@ function campoHtml(c, v) {
       `<label><input type="radio" name="${c.nome}" value="${k}" ${k === v?.padrao ? 'checked' : ''}><img src="img/capa-${k}.jpg" alt="${{ praia: 'Praia', aviao: 'Avião', carro: 'Carro', cruzeiro: 'Cruzeiro' }[k]}"></label>`).join('')}
       <label class="propria"><input type="radio" name="${c.nome}" value="propria" ${v?.arq ? 'checked' : ''}><input type="file" accept="image/*" hidden><span>${ic('diario')}<b>${v?.arq ? 'Trocar foto' : 'Foto própria'}</b></span></label></div></fieldset>`;
     case 'arquivo': return `<div class="campo">${rot}<label class="solta">${ic('enviar')}<span>${esc(v?.nome || c.dica || 'Escolher arquivo')}</span><input id="${id}" name="${c.nome}" type="file" accept="${c.aceita || 'application/pdf,image/*'}" ${c.multiplo ? 'multiple' : ''} hidden></label></div>`;
-    case 'local': return `<div class="campo local" data-lat="${v?.lat ?? ''}" data-lng="${v?.lng ?? ''}">${rot}
+    case 'local': return `<div class="campo local" data-lat="${v?.lat ?? ''}" data-lng="${v?.lng ?? ''}" data-pais="${esc(v?.pais)}">${rot}
       <div class="linha"><input ${at} value="${esc(v?.nome)}" autocomplete="off"><button type="button" class="bt mini" data-achar>${ic('busca')} Achar</button></div>
       <small data-estado>${v?.lat != null ? 'Marcado no mapa' : 'Toque em Achar para marcar no mapa'}</small><div class="achados"></div></div>`;
     default: return `<div class="campo">${rot}<input type="${c.tipo || 'text'}" ${at} value="${esc(v)}" ${c.min ? `min="${c.min}"` : ''} ${c.max ? `max="${c.max}"` : ''} ${c.tipo === 'url' ? 'inputmode="url"' : ''} autocomplete="off">${c.ajuda ? `<small>${esc(c.ajuda)}</small>` : ''}</div>`;
@@ -96,7 +96,7 @@ export function formulario({ titulo, campos, valores = {}, salvar = 'Salvar', ex
     form.addEventListener('input', e => {
       mexeu = true;
       const l = e.target.closest('.local');
-      if (l && e.target.type === 'text') { l.dataset.lat = l.dataset.lng = ''; $('[data-estado]', l).textContent = 'Toque em Achar para marcar no mapa'; }
+      if (l && e.target.type === 'text') { l.dataset.lat = l.dataset.lng = l.dataset.pais = ''; $('[data-estado]', l).textContent = 'Toque em Achar para marcar no mapa'; }
     });
     form.addEventListener('change', e => {
       if (e.target.type !== 'file') return;
@@ -114,7 +114,7 @@ export function formulario({ titulo, campos, valores = {}, salvar = 'Salvar', ex
       if (achado) {
         const l = achado.closest('.local'), i = $('input', l);
         if (!i.value.trim()) i.value = achado.textContent.trim();
-        l.dataset.lat = achado.dataset.lat; l.dataset.lng = achado.dataset.lng;
+        l.dataset.lat = achado.dataset.lat; l.dataset.lng = achado.dataset.lng; l.dataset.pais = achado.textContent.split(',').pop().trim();
         $('[data-estado]', l).textContent = 'Marcado no mapa';
         $('.achados', l).innerHTML = ''; mexeu = true; return;
       }
@@ -140,7 +140,7 @@ export function formulario({ titulo, campos, valores = {}, salvar = 'Salvar', ex
         else if (c.tipo === 'varios') v[c.nome] = $$(`[name="${c.nome}"]:checked`, form).map(x => x.value);
         else if (c.tipo === 'arquivo') v[c.nome] = c.multiplo ? [...el.files] : el.files[0] || null;
         else if (c.tipo === 'capa') v[c.nome] = { escolha: $(`[name="${c.nome}"]:checked`, form)?.value, foto: $('.propria input[type=file]', form).files[0] || null };
-        else if (c.tipo === 'local') { const l = el.closest('.local'), n = el.value.trim(); v[c.nome] = n ? { nome: n, lat: l.dataset.lat ? +l.dataset.lat : null, lng: l.dataset.lng ? +l.dataset.lng : null } : null; }
+        else if (c.tipo === 'local') { const l = el.closest('.local'), n = el.value.trim(); v[c.nome] = n ? { nome: n, lat: l.dataset.lat ? +l.dataset.lat : null, lng: l.dataset.lng ? +l.dataset.lng : null, ...(l.dataset.pais ? { pais: l.dataset.pais } : {}) } : null; }
         else v[c.nome] = el.value.trim();
         const x = v[c.nome];
         if (c.obrigatorio && (x == null || x === '' || x.length === 0)) { erro.textContent = `Falta preencher “${c.rotulo}”.`; el.focus?.(); return; }

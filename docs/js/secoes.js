@@ -8,6 +8,7 @@ import { resumo as contas, acertos } from './dinheiro.js';
 import { fase, passe, painel, carimbo } from './embarque.js';
 import { voos, cofrinho, reservasDoDia, linhaReserva, guardado, metaDe } from './reservas.js';
 import { naMoeda } from './cambio.js';
+import { navegacaoGeral } from './mundo.js';
 
 export const LUGARES = { passeio: 'Passeios', comida: 'Comidas', praia: 'Praias e natureza', compras: 'Compras', outro: 'Outros' };
 export const CATS = { comida: ['Comida', '#ddbb5f'], hospedagem: ['Hospedagem', '#53698a'], transporte: ['Transporte', '#3f7d72'], passeio: ['Passeios', '#a9655c'], compras: ['Compras', '#d99a90'], outro: ['Outros', '#a89c86'] };
@@ -41,9 +42,9 @@ export function inicio() {
       <button class="redondo" data-a="buscar" aria-label="Buscar">${ic('busca')}</button><button class="redondo" data-a="conta" aria-label="Conta">${ic('ajustes')}</button></header>
     ${S.busca != null ? `<input class="busca" type="search" data-rapido="busca" data-busca placeholder="Buscar viagem, lugar ou passeio" value="${esc(S.busca)}">` : ''}
     ${emFase.map(v => painel(v, fase(v), linhasDoDia)).join('')}
-    ${prox.map((v, i) => passe(v, capa(v), !i && !q && !emFase.length)).join('') || (emFase.length ? '' : q ? vazio('busca', 'Nada encontrado', 'Tente outra palavra.') : vazio('mapa', 'Nenhuma viagem marcada', 'Toque em Nova viagem e comece a sonhar.'))}
+    ${prox.map((v, i) => passe(v, capa(v), !i && !q && !emFase.length)).join('') || (emFase.length ? '' : q ? vazio('busca', 'Nada encontrado', 'Tente outra palavra.') : vazio('mapa', 'Nenhuma viagem marcada', 'Toque no + e comece a sonhar.'))}
     ${foram.length ? `<h2 class="secao">Já <em>fomos</em></h2><div class="memorias">${foram.map(v => `<a class="memoria" href="#/v/${v.id}">${capa(v)}<div><strong>${esc(v.nome)}</strong><small>${esc(fmtPeriodo(v.inicio, v.fim))}</small></div>${v.carimbo ? carimbo(v) : ''}${privada(v) ? ic('cadeado') : ''}</a>`).join('')}</div>` : ''}
-  </main><button class="fab largo" data-a="nova-viagem">${ic('mais')} Nova viagem</button>`;
+  </main>${navegacaoGeral('')}`;
 }
 // ---------- viagem ----------
 export function navegacao(v, sec) {
