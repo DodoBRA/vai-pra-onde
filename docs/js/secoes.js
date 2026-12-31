@@ -5,6 +5,7 @@ import { S, pessoa, itens, privada, pagantes, progresso, souDono } from './estad
 import { img, offline } from './arquivos.js';
 import { tempo, situacao } from './clima.js';
 import { resumo as contas, acertos } from './dinheiro.js';
+import { fase, passe, painel, carimbo } from './embarque.js';
 
 export const SECOES = {
   roteiro: 'Roteiro', mapa: 'Mapa', mala: 'Mala', passeios: 'Passeios e ideias', docs: 'Documentos',
@@ -22,27 +23,23 @@ const botaoWaze = l => waze(l) ? `<a class="bt mini waze" href="${esc(waze(l))}"
 const bola = id => { const p = pessoa(id); return `<span class="bola" style="--cor:${esc(p.cor)}" title="${esc(p.nome)}">${esc(p.nome[0])}</span>`; };
 
 // ---------- início ----------
-function cartao(v, i) {
-  const p = progresso(v), agora = v.inicio <= hoje();
-  return `<a class="cartao" href="#/v/${v.id}" style="--i:${i}">${capa(v)}<div class="topo">${selo(v)}</div>
-    <div class="base"><span class="conta ${agora ? 'agora' : ''}">${esc(contagem(v))}</span><h2>${esc(v.nome)}</h2><p>${esc(fmtPeriodo(v.inicio, v.fim))}</p>
-    <div class="prep">${barra(p.pct, 'Preparação')}<small>${p.total ? (p.ok === p.total ? 'Tudo resolvido' : `${p.ok} de ${p.total} pendências resolvidas`) : 'Nenhuma pendência cadastrada'}</small></div></div></a>`;
-}
 export function inicio() {
   if (!S.viagens) return '<main class="pagina"><div class="gira" aria-label="Carregando"></div></main>';
   const q = semAcento(S.busca || '').trim();
-  const bate = v => !q || semAcento([v.nome, v.destino?.nome, ...(S.itens[v.id] || []).map(i => i.texto + ' ' + (i.local?.nome || ''))].join(' ')).includes(q);
-  const todas = S.viagens.filter(bate), prox = todas.filter(v => !passou(v)).sort((a, b) => a.inicio.localeCompare(b.inicio));
-  const foram = todas.filter(passou).sort((a, b) => b.fim.localeCompare(a.fim));
+  const bate = v => !q || semAcento([v.nome, v.destino?.nome, ...(S.itens[v.id] || []).map(i => (i.texto || '') + ' ' + (i.local?.nome || ''))].join(' ')).includes(q);
+  const todas = S.viagens.filter(bate), foram = todas.filter(passou).sort((a, b) => b.fim.localeCompare(a.fim));
+  const emFase = q ? [] : todas.filter(fase).sort((a, b) => a.inicio.localeCompare(b.inicio));
+  const prox = todas.filter(v => !passou(v) && !emFase.includes(v)).sort((a, b) => a.inicio.localeCompare(b.inicio));
+  const agora = new Date(), h = agora.getHours();
   return `<main class="pagina inicio">
-    <header class="ola"><img src="img/icone-192.png" alt="" width="56" height="56"><div><small>Oi, ${esc(pessoa(S.eu).nome)}!</small><h1>Vai pra onde?</h1></div>
+    <header class="ola"><img src="img/icone-192.png" alt="" width="56" height="56"><div><span class="rot">${h < 5 || h > 17 ? 'Boa noite' : h < 12 ? 'Bom dia' : 'Boa tarde'}, ${esc(pessoa(S.eu).nome)}</span><h1>Vai pra <em>onde?</em></h1></div>
       <button class="redondo" data-a="buscar" aria-label="Buscar">${ic('busca')}</button><button class="redondo" data-a="conta" aria-label="Conta">${ic('ajustes')}</button></header>
     ${S.busca != null ? `<input class="busca" type="search" data-rapido="busca" data-busca placeholder="Buscar viagem, lugar ou passeio" value="${esc(S.busca)}">` : ''}
-    ${prox.map(cartao).join('') || (q ? vazio('busca', 'Nada encontrado', 'Tente outra palavra.') : vazio('mapa', 'Nenhuma viagem marcada', 'Toque em Nova viagem e comece a sonhar.'))}
-    ${foram.length ? `<h2 class="secao">Já fomos</h2><div class="memorias">${foram.map(v => `<a class="memoria" href="#/v/${v.id}">${capa(v)}<div><strong>${esc(v.nome)}</strong><small>${esc(fmtPeriodo(v.inicio, v.fim))}</small></div>${privada(v) ? ic('cadeado') : ''}</a>`).join('')}</div>` : ''}
+    ${emFase.map(v => painel(v, fase(v), atividade)).join('')}
+    ${prox.map((v, i) => passe(v, capa(v), !i && !q && !emFase.length)).join('') || (emFase.length ? '' : q ? vazio('busca', 'Nada encontrado', 'Tente outra palavra.') : vazio('mapa', 'Nenhuma viagem marcada', 'Toque em Nova viagem e comece a sonhar.'))}
+    ${foram.length ? `<h2 class="secao">Já <em>fomos</em></h2><div class="memorias">${foram.map(v => `<a class="memoria" href="#/v/${v.id}">${capa(v)}<div><strong>${esc(v.nome)}</strong><small>${esc(fmtPeriodo(v.inicio, v.fim))}</small></div>${v.carimbo ? carimbo(v) : ''}${privada(v) ? ic('cadeado') : ''}</a>`).join('')}</div>` : ''}
   </main><button class="fab largo" data-a="nova-viagem">${ic('mais')} Nova viagem</button>`;
 }
-
 // ---------- viagem ----------
 export function navegacao(v, sec) {
   const fixos = [['', 'casa', 'Resumo'], ['roteiro', 'roteiro', 'Roteiro'], ['mapa', 'mapa', 'Mapa'], ['docs', 'docs', 'Docs']];
@@ -50,7 +47,7 @@ export function navegacao(v, sec) {
   return `<nav class="abas">${fixos.map(([s, i, t]) => `<a href="#/v/${v.id}${s ? '/' + s : ''}" ${s === (sec || '') ? 'aria-current="page"' : ''}>${ic(i)}<span>${t}</span></a>`).join('')}
     <button data-a="mais-secoes" ${fora ? 'aria-current="page"' : ''}>${ic(fora ? iconeDe(sec) : 'menu')}<span>${fora ? esc(SECOES[sec].split(' ')[0]) : 'Mais'}</span></button></nav>`;
 }
-export const cabecalho = (v, sec) => `<header class="cab"><a class="redondo" href="#/v/${v.id}" aria-label="Voltar">${ic('voltar')}</a><div><small>${esc(v.nome)}</small><h1>${SECOES[sec]}</h1></div></header>`;
+export const cabecalho = (v, sec) => `<header class="cab"><a class="redondo" href="#/v/${v.id}" aria-label="Voltar">${ic('voltar')}</a><div><span class="rot">${esc(v.nome)}</span><h1>${SECOES[sec]}</h1></div></header>`;
 
 function detalheBloco(v, s) {
   const n = t => itens(v.id, t);
@@ -67,13 +64,13 @@ function detalheBloco(v, s) {
   }
 }
 export function resumo(v) {
-  const p = progresso(v), h = hoje(), dia = h >= v.inicio && !passou(v) ? h : null;
-  const deHoje = dia ? itens(v.id, 'roteiro').filter(i => i.dia && i.dia <= dia && (i.diaFim || i.dia) >= dia).sort(ordenar) : [];
+  const p = progresso(v), h = hoje(), dia = h >= v.inicio && !passou(v) ? h : null, f = fase(v);
   const ordem = passou(v) ? ['diario', 'roteiro', 'mapa', 'dinheiro', 'docs', 'passeios', 'mala', 'clima', 'pendencias'] : Object.keys(SECOES);
   return `<main class="pagina viagem"><div class="heroi">${capa(v)}<div class="topo"><a class="redondo" href="#/" aria-label="Voltar para o início">${ic('voltar')}</a>${selo(v)}<button class="redondo" data-a="opcoes-viagem" aria-label="Opções da viagem">${ic('menu')}</button></div>
-      <div class="base"><span class="conta ${dia ? 'agora' : ''}">${esc(contagem(v))}</span><h1>${esc(v.nome)}</h1><p>${esc(fmtPeriodo(v.inicio, v.fim))}</p><div class="bolas">${(v.pessoas || []).map(bola).join('')}</div></div></div>
+      <div class="base"><span class="conta ${dia ? 'agora' : ''}">${esc(contagem(v))}</span><h1>${esc(v.nome)}</h1><p>${esc(fmtPeriodo(v.inicio, v.fim))}</p><div class="bolas">${(v.pessoas || []).map(bola).join('')}</div></div>${v.carimbo ? `<div class="no-heroi">${carimbo(v)}</div>` : ''}</div>
     <div class="folga">
-    ${dia ? `<section class="bloco hoje"><h2>Hoje</h2>${deHoje.map(i => atividade(v, i, dia)).join('') || '<p>Dia livre. Aproveitem!</p>'}</section>` : ''}
+    ${f ? painel(v, f, atividade, true) : ''}
+    ${passou(v) && !v.carimbo && !f ? `<button class="bt cheio coral" data-a="carimbar" style="margin-bottom:16px">${ic('carimbo')} Carimbar a viagem</button>` : ''}
     ${passou(v) ? '' : `<a class="bloco prepara" href="#/v/${v.id}/pendencias"><div><strong>Preparação</strong><b>${p.pct}%</b></div>${barra(p.pct, 'Preparação')}<small>${p.total ? `${p.ok} de ${p.total} pendências resolvidas` : 'Anote o que falta resolver'}</small></a>`}
     <div class="ladrilhos">${ordem.map((s, i) => `<a href="#/v/${v.id}/${s}" class="lad ${s}" style="--i:${i}"><span>${ic(iconeDe(s))}</span><strong>${SECOES[s]}</strong><small>${esc(detalheBloco(v, s))}</small></a>`).join('')}</div>
     ${v.notas ? `<section class="bloco"><h2>Anotações</h2><p class="notas">${esc(v.notas)}</p></section>` : ''}</div></main>`;

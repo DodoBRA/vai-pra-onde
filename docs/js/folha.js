@@ -22,9 +22,9 @@ function abrir(html, classe = '') {
   return { d, fechar };
 }
 
-export function confirmar({ titulo, texto, sim = 'Apagar', nao = 'Cancelar', perigo = true }) {
+export function confirmar({ titulo, texto, html = '', sim = 'Apagar', nao = 'Cancelar', perigo = true }) {
   return new Promise(ok => {
-    const { d, fechar } = abrir(`<div class="puxador"></div><h2>${esc(titulo)}</h2><p>${esc(texto)}</p>
+    const { d, fechar } = abrir(`<div class="puxador"></div><h2>${esc(titulo)}</h2>${html}<p>${esc(texto)}</p>
       <div class="acoes"><button class="bt fraco" data-r="0">${esc(nao)}</button><button class="bt ${perigo ? 'perigo' : ''}" data-r="1">${esc(sim)}</button></div>`, 'pequena');
     const fim = r => { fechar(); ok(r); };
     d.addEventListener('cancel', e => { e.preventDefault(); fim(false); });
@@ -61,7 +61,7 @@ function campoHtml(c, v) {
   const rot = `<label for="${id}">${esc(c.rotulo)}</label>`;
   const at = `id="${id}" name="${c.nome}" ${req} placeholder="${esc(c.dica || '')}"`;
   switch (c.tipo) {
-    case 'area': return `<div class="campo">${rot}<textarea ${at} rows="3">${esc(v)}</textarea></div>`;
+    case 'area': return `<div class="campo">${rot}<textarea ${at} rows="${c.linhas || 3}">${esc(v)}</textarea></div>`;
     case 'reais': return `<div class="campo">${rot}<div class="reais"><span>R$</span><input ${at} inputmode="decimal" autocomplete="off" value="${esc(campoReais(v))}"></div></div>`;
     case 'escolha': return `<fieldset class="campo"><legend>${esc(c.rotulo)}</legend><div class="fichas">${c.opcoes.map(o =>
       `<label><input type="radio" name="${c.nome}" value="${esc(o.valor)}" ${o.valor === (v ?? c.opcoes[0].valor) ? 'checked' : ''}><span>${o.icone ? ic(o.icone) : ''}${esc(o.texto)}</span></label>`).join('')}</div>${c.ajuda ? `<small>${esc(c.ajuda)}</small>` : ''}</fieldset>`;

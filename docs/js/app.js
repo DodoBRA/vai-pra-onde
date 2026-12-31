@@ -8,6 +8,7 @@ import * as mapa from './mapa.js';
 import { previsao, situacao } from './clima.js';
 import { inicio, resumo, cabecalho, navegacao, TELAS, SECOES, BOTAO } from './secoes.js';
 import { ACOES, FORMS, ligar } from './acoes.js';
+import { fase, faltam } from './embarque.js';
 
 const app = $('#app'), t0 = performance.now();
 const demo = ['localhost', '127.0.0.1'].includes(location.hostname) && !new URLSearchParams(location.search).has('nuvem');
@@ -76,6 +77,14 @@ function mapaVazio(v) {
 }
 addEventListener('hashchange', () => { if (ultimaRota) rolagens[ultimaRota] = scrollY; $$('dialog').forEach(d => { d.close(); d.remove(); }); desenhar(); });
 
+// Contagem do cartão de embarque e hora local andam sozinhas; na virada do dia a tela é refeita.
+let diaAtual = new Date().getDate();
+setInterval(() => {
+  if (document.hidden) return;
+  if (new Date().getDate() !== diaAtual) { diaAtual = new Date().getDate(); return desenhar(); }
+  for (const el of $$('[data-ate]', app)) faltam(+el.dataset.ate).forEach((n, i) => { $$('b', el)[i].textContent = n; });
+}, 20000);
+
 // ---------- clima ----------
 const climaEm = {};
 async function atualizarClima(v) {
@@ -94,7 +103,7 @@ function ouvirItens(vid, tentativa = 0) {
   if (ouvintes[vid]) return;
   ouvintes[vid] = S.nuvem.ouvirItens(vid, l => {
     tentativa = 0; S.itens[vid] = l; desenhar();
-    if (S.rota.id === vid && viagem(vid)) atualizarClima(viagem(vid));
+    if (viagem(vid) && (S.rota.id === vid || fase(viagem(vid)))) atualizarClima(viagem(vid));
   }, e => {
     // Viagem recém-criada pode ainda não ter chegado ao servidor: tenta de novo algumas vezes.
     console.warn('itens', vid, e.code); delete ouvintes[vid];
@@ -143,7 +152,7 @@ function telaRecado(titulo, texto, sair) {
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]');
-  if (b && app.contains(b)) ACOES[b.dataset.a]?.(b);
+  if (b && app.contains(b)) { S.alvo = b.closest('[data-v]')?.dataset.v; ACOES[b.dataset.a]?.(b); }
 });
 document.addEventListener('submit', e => {
   const f = e.target.closest('[data-form]');

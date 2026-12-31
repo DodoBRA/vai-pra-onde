@@ -15,3 +15,6 @@ export const SPLASH_VIDEO = null;
 
 // Tempo mínimo da abertura na tela, em milissegundos.
 export const SPLASH_MINIMO = 1100;
+
+// Fuso de casa, para o Modo Embarque comparar com a hora do destino.
+export const FUSO_CASA = 'America/Sao_Paulo';

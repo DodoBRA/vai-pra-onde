@@ -6,11 +6,14 @@ import * as arq from './arquivos.js';
 import { LIMITE } from './cofre.js';
 import * as mapa from './mapa.js';
 import { MODELOS, itensDoModelo } from './modelos.js';
+import { TRANSPORTES, meio, listaConfere, carimbo } from './embarque.js';
 import { SECOES, TIPOS_DOC, iconeDe, arquivosDaViagem, fotosDe } from './secoes.js';
 
 let redesenhar = () => {};
 export const ligar = f => { redesenhar = f; };
-const atual = () => viagem(S.rota.id);
+// Na tela inicial, o Modo Embarque diz de qual viagem é o botão (S.alvo).
+const vid = () => S.rota.id || S.alvo;
+const atual = () => viagem(vid());
 const diaPadrao = v => { const h = hoje(); return h >= v.inicio && h <= v.fim ? h : v.inicio; };
 
 async function subir(vid, id, f, op) {
@@ -36,19 +39,22 @@ async function editarViagem(v) {
   const podeMudar = !v || souDono(v);
   const r = await formulario({
     titulo: v ? 'Editar viagem' : 'Nova viagem', salvar: v ? 'Salvar' : 'Criar viagem',
-    valores: v || { capa: { padrao: 'praia' }, pessoas: gente.map(g => g.valor), visibilidade: 'compartilhada' },
+    valores: v ? { ...v, transporte: meio(v) } : { capa: { padrao: 'praia' }, pessoas: gente.map(g => g.valor), visibilidade: 'compartilhada' },
     campos: [
       { nome: 'nome', rotulo: 'Nome da viagem', obrigatorio: true, dica: 'Ex.: Férias em Gramado' },
       { nome: 'destino', rotulo: 'Destino principal', tipo: 'local', dica: 'Cidade, estado' },
       { nome: 'inicio', rotulo: 'Ida', tipo: 'date', obrigatorio: true }, { nome: 'fim', rotulo: 'Volta', tipo: 'date', obrigatorio: true },
       ...(podeMudar ? [{ nome: 'visibilidade', rotulo: 'Quem pode ver', tipo: 'escolha', ajuda: 'Viagem privada não aparece para mais ninguém. Dá para mudar depois.', opcoes: [{ valor: 'compartilhada', texto: 'Compartilhada', icone: 'pessoas' }, { valor: 'privada', texto: 'Só eu', icone: 'cadeado' }] }] : []),
       { nome: 'pessoas', rotulo: 'Quem vai', tipo: 'varios', opcoes: gente, obrigatorio: true },
+      { nome: 'transporte', rotulo: 'Como vão', tipo: 'escolha', opcoes: Object.entries(TRANSPORTES).map(([valor, texto]) => ({ valor, texto, icone: valor })) },
+      { nome: 'de', rotulo: 'Sigla de onde saem', dica: 'Ex.: VIX', ajuda: 'Opcional. Aparece no cartão de embarque.' }, { nome: 'para', rotulo: 'Sigla de onde chegam', dica: 'Ex.: MCZ' },
       { nome: 'capa', rotulo: 'Capa', tipo: 'capa' }, { nome: 'notas', rotulo: 'Anotações', tipo: 'area' },
     ],
     validar: x => x.fim < x.inicio ? 'A volta precisa ser depois da ida.' : '',
   });
   if (r?.acao !== 'salvar') return;
   const { capa, ...d } = r.v, id = v?.id || S.nuvem.novoId();
+  d.de = d.de.toUpperCase().slice(0, 5); d.para = d.para.toUpperCase().slice(0, 5);
   if (v && d.visibilidade === 'compartilhada' && privada(v) && !await confirmar({ titulo: 'Compartilhar esta viagem?', texto: 'Tudo dentro dela passa a aparecer para a família: roteiro, gastos, documentos e fotos.', sim: 'Compartilhar', perigo: false })) d.visibilidade = 'privada';
   const antiga = v?.capa?.arq;
   if (capa.escolha && capa.escolha !== 'propria') d.capa = { padrao: capa.escolha, arq: null };
@@ -152,9 +158,28 @@ export const ACOES = {
     const r = await menu(v.nome, l.map(s => ({ valor: s, texto: SECOES[s], icone: iconeDe(s) })));
     if (r) location.hash = `#/v/${v.id}/${r}`;
   },
+  conferir(el) {
+    const c = item(vid(), 'conferida'), t = el.dataset.t;
+    gravar(vid(), 'conferida', { tipo: 'conferida', ok: { ...c?.ok, [t]: !c?.ok?.[t] } }); navigator.vibrate?.(12);
+  },
+  async 'editar-confere'() {
+    const v = atual(), r = await formulario({ titulo: 'Última conferida', valores: { lista: listaConfere(v).join('\n') }, campos: [{ nome: 'lista', rotulo: 'Um item por linha', tipo: 'area', linhas: 9, obrigatorio: true }] });
+    if (r) gravar(v.id, 'conferida', { tipo: 'conferida', lista: [...new Set(r.v.lista.split('\n').map(x => x.trim()).filter(Boolean))].slice(0, 40) });
+  },
+  async validades() {
+    const r = await formulario({ titulo: 'Validade dos documentos', valores: S.familia.validades || {}, campos: S.familia.pessoas.map((p, i) => ({ nome: p.id, rotulo: p.nome, tipo: 'date', ajuda: i ? '' : 'RG, CNH ou passaporte: o que vencer primeiro. O app avisa se vencer antes da volta.' })) });
+    if (!r) return;
+    S.nuvem.salvarFamilia({ validades: r.v }).catch(e => { console.error(e); aviso('Não deu para salvar.', 'erro'); });
+    aviso('Validades guardadas');
+  },
+  async carimbar() {
+    const v = atual();
+    gravarViagem(v.id, { carimbo: hoje() }); navigator.vibrate?.([20, 40, 60]);
+    await confirmar({ titulo: 'Viagem carimbada!', html: `<div class="festa">${carimbo(v, 'bate')}</div>`, texto: `${v.nome} agora faz parte das memórias da família.`, sim: 'Ver o diário', nao: 'Fechar', perigo: false }) && (location.hash = `#/v/${v.id}/diario`);
+  },
   'nova-atividade': el => editarAtividade(atual(), null, el.dataset.dia),
-  'editar-atividade': el => editarAtividade(atual(), item(S.rota.id, el.dataset.id)),
-  marcar(el) { const i = item(S.rota.id, el.dataset.id); gravar(S.rota.id, i.id, { feito: !i.feito }); navigator.vibrate?.(12); },
+  'editar-atividade': el => editarAtividade(atual(), item(vid(), el.dataset.id)),
+  marcar(el) { const i = item(vid(), el.dataset.id); gravar(vid(), i.id, { feito: !i.feito }); navigator.vibrate?.(12); },
   async 'editar-item'(el) {
     const v = atual(), i = item(v.id, el.dataset.id);
     const r = await formulario({ titulo: 'Editar', valores: i, excluir: 'Apagar', campos: [{ nome: 'texto', rotulo: 'Item', obrigatorio: true }] });
@@ -184,17 +209,17 @@ export const ACOES = {
     aviso('Modelo salvo');
   },
   'novo-passeio': () => editarPasseio(atual()),
-  'editar-passeio': el => editarPasseio(atual(), item(S.rota.id, el.dataset.id)),
-  comprei: el => editarPasseio(atual(), item(S.rota.id, el.dataset.id), { situacao: 'sim' }),
+  'editar-passeio': el => editarPasseio(atual(), item(vid(), el.dataset.id)),
+  comprei: el => editarPasseio(atual(), item(vid(), el.dataset.id), { situacao: 'sim' }),
   'por-no-roteiro'(el) {
-    const i = item(S.rota.id, el.dataset.id), ja = itens(S.rota.id, 'roteiro').some(x => x.passeio === i.id);
+    const i = item(vid(), el.dataset.id), ja = itens(vid(), 'roteiro').some(x => x.passeio === i.id);
     if (ja) return aviso('Este passeio já está no roteiro');
-    criar(S.rota.id, { tipo: 'roteiro', passeio: i.id, texto: i.texto, dia: i.dia || '', hora: i.hora || '', diaFim: '', local: i.local || null, notas: i.notas || '' });
+    criar(vid(), { tipo: 'roteiro', passeio: i.id, texto: i.texto, dia: i.dia || '', hora: i.hora || '', diaFim: '', local: i.local || null, notas: i.notas || '' });
     aviso(i.dia ? 'Colocado no roteiro' : 'Colocado no roteiro, falta definir o dia');
   },
   'novo-doc': () => editarDoc(atual()),
-  'editar-doc': el => editarDoc(atual(), item(S.rota.id, el.dataset.id)),
-  'ver-arquivo'(el) { const i = item(S.rota.id, el.dataset.id); arq.ver([{ arq: i.arq, titulo: i.texto }]); },
+  'editar-doc': el => editarDoc(atual(), item(vid(), el.dataset.id)),
+  'ver-arquivo'(el) { const i = item(vid(), el.dataset.id); arq.ver([{ arq: i.arq, titulo: i.texto }]); },
   async 'baixar-tudo'() {
     const l = arquivosDaViagem(atual()).filter(i => !arq.offline.has(i.arq.caminho)), a = aviso('Baixando…', 'fixo');
     let ok = 0;
@@ -204,14 +229,14 @@ export const ACOES = {
     ok === l.length ? aviso('Pronto! Tudo disponível sem internet') : aviso(`${l.length - ok} de ${l.length} não baixaram. Tente de novo com internet.`, 'erro');
   },
   'novo-gasto': () => editarGasto(atual()),
-  'editar-gasto': el => editarGasto(atual(), item(S.rota.id, el.dataset.id)),
+  'editar-gasto': el => editarGasto(atual(), item(vid(), el.dataset.id)),
   async orcamento() {
     const v = atual(), r = await formulario({ titulo: 'Orçamento da viagem', valores: { orcamento: v.orcamento }, campos: [{ nome: 'orcamento', rotulo: 'Quanto pretendem gastar', tipo: 'reais', dica: '0,00' }] });
     if (r) gravarViagem(v.id, { orcamento: r.v.orcamento });
   },
   async acertar(el) {
     const { de, para, valor } = el.dataset;
-    if (await confirmar({ titulo: 'Marcar como pago?', texto: `${pessoa(de).nome} pagou ${reais(+valor)} para ${pessoa(para).nome}. O app só anota, não movimenta dinheiro.`, sim: 'Anotar', perigo: false })) criar(S.rota.id, { tipo: 'acerto', de, para, valor: +valor, dia: hoje() });
+    if (await confirmar({ titulo: 'Marcar como pago?', texto: `${pessoa(de).nome} pagou ${reais(+valor)} para ${pessoa(para).nome}. O app só anota, não movimenta dinheiro.`, sim: 'Anotar', perigo: false })) criar(vid(), { tipo: 'acerto', de, para, valor: +valor, dia: hoje() });
   },
   async album() {
     const v = atual(), completo = u => u && !/^[a-z]+:/i.test(u) ? 'https://' + u : u;
@@ -244,11 +269,12 @@ export const ACOES = {
   },
   enquadrar: () => mapa.enquadrar(),
   async conta() {
-    const r = await menu(S.usuario.email || pessoa(S.eu).nome, [{ valor: 'importar', texto: 'Importar viagens de um arquivo', icone: 'enviar' }, { valor: 'espaco', texto: 'Espaço de fotos e PDFs', icone: 'docs' }, { valor: 'sair', texto: 'Sair da conta', icone: 'voltar' }]);
+    const r = await menu(S.usuario.email || pessoa(S.eu).nome, [{ valor: 'importar', texto: 'Importar viagens de um arquivo', icone: 'enviar' }, { valor: 'validades', texto: 'Validade dos documentos', icone: 'passaporte' }, { valor: 'espaco', texto: 'Espaço de fotos e PDFs', icone: 'docs' }, { valor: 'sair', texto: 'Sair da conta', icone: 'voltar' }]);
     if (r === 'importar') {
       const f = await formulario({ titulo: 'Importar viagens', salvar: 'Importar', campos: [{ nome: 'arquivo', rotulo: 'Arquivo de viagens (.json)', tipo: 'arquivo', aceita: '.json,application/json', obrigatorio: true }] });
       if (f) try { importar(JSON.parse(await f.v.arquivo.text())); } catch (e) { console.error(e); aviso('Este arquivo não é uma lista de viagens válida.', 'erro'); }
-    } else if (r === 'espaco') {
+    } else if (r === 'validades') ACOES.validades();
+    else if (r === 'espaco') {
       try { const mb = Math.ceil(await S.nuvem.espaco() / 1e6); aviso(`Usados ${mb} MB de ${LIMITE / 1e6} MB grátis`); } catch (e) { console.error(e); aviso('Não deu para ver o espaço. Confira a internet.', 'erro'); }
     } else if (r === 'sair' && await confirmar({ titulo: 'Sair da conta?', texto: 'Os documentos baixados para offline saem deste celular. Na nuvem continua tudo guardado.', sim: 'Sair' })) {
       await arq.limparTudo(); localStorage.clear(); await S.nuvem.sair(); location.hash = '#/'; location.reload();
@@ -272,6 +298,6 @@ export function importar(d) {
 }
 
 export const FORMS = {
-  mala: t => criar(S.rota.id, { tipo: 'mala', pessoa: S.pessoaMala, texto: t, feito: false }),
-  pendencia: t => criar(S.rota.id, { tipo: 'pendencia', texto: t, feito: false }),
+  mala: t => criar(vid(), { tipo: 'mala', pessoa: S.pessoaMala, texto: t, feito: false }),
+  pendencia: t => criar(vid(), { tipo: 'pendencia', texto: t, feito: false }),
 };

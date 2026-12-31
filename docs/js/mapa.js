@@ -63,7 +63,7 @@ export function atualizar(itens) {
   rota = pontos.slice(1).map((p, i) => curva([pontos[i].local.lat, pontos[i].local.lng], [p.local.lat, p.local.lng], i % 2 ? -1 : 1));
   rota.forEach(r => {
     L.polyline(r, { color: '#fff', weight: 8, opacity: 0.9 }).addTo(camada);
-    L.polyline(r, { color: '#e5261f', weight: 4, dashArray: '2 10', lineCap: 'round' }).addTo(camada);
+    L.polyline(r, { color: '#a9655c', weight: 4, dashArray: '2 10', lineCap: 'round' }).addTo(camada);
   });
   for (const g of agrupar(itens)) {
     const ns = g.itens.map(i => i.n), rot = ns.length > 1 ? `${ns[0]}+` : ns[0];
@@ -90,7 +90,7 @@ export function animar(cartao, aoFim) {
   const total = km.reduce((a, b) => a + b, 0);
   const tempos = km.map(k => 1500 + 2600 * Math.sqrt(k / total)), dur = tempos.reduce((a, b) => a + b, 0);
   const base = mapa.getBoundsZoom(limites(), false, L.point(54, 70)), perto = calmo ? base : Math.min(base + 1, 14);
-  const feita = L.polyline([], { color: '#e5261f', weight: 6, lineCap: 'round' }).addTo(mapa);
+  const feita = L.polyline([], { color: '#a9655c', weight: 6, lineCap: 'round' }).addTo(mapa);
   const viajante = L.marker(rota[0][0], { zIndexOffset: 1000, icon: L.divIcon({ className: 'viajante', html: '<img src="img/icone-192.png" alt="">', iconSize: [54, 54] }) }).addTo(mapa);
   mapa.setView(rota[0][0], perto, { animate: false });
   const suave = t => t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2;

@@ -43,8 +43,8 @@ export async function previsao(v, itens) {
     if (!c || Date.now() - c.em > VALIDADE || g.dias.some(d => !c.dias[d])) {
       try {
         const u = `https://api.open-meteo.com/v1/forecast?latitude=${g.l.lat}&longitude=${g.l.lng}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=16`;
-        const x = (await (await fetch(u)).json()).daily;
-        c = { em: Date.now(), dias: Object.fromEntries(x.time.map((t, i) => [t, { cod: x.weather_code[i], max: x.temperature_2m_max[i], min: x.temperature_2m_min[i], chuva: x.precipitation_probability_max[i] }])) };
+        const { daily: x, timezone: fuso } = await (await fetch(u)).json();
+        c = { em: Date.now(), dias: Object.fromEntries(x.time.map((t, i) => [t, { cod: x.weather_code[i], max: x.temperature_2m_max[i], min: x.temperature_2m_min[i], chuva: x.precipitation_probability_max[i], fuso }])) };
         localStorage.setItem(ch, JSON.stringify(c));
       } catch { /* sem internet: usa a última cópia, se houver */ }
     }
