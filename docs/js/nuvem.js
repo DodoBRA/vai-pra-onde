@@ -3,16 +3,28 @@ import { criarCofre } from './cofre.js';
 
 const FB = 'https://www.gstatic.com/firebasejs/12.6.0/';
 
-export async function criarNuvem(config) {
+// Ao abrir, o Firebase confere o login pela internet e espera até 60 s no celular, mesmo com tudo salvo no aparelho.
+// Aqui a espera cai para 4 s: sem resposta, ele trata como falta de internet, mantém a pessoa logada e segue com a cópia local.
+function apressarLogin(limite = 4000) {
+  const original = window.fetch;
+  window.fetch = (u, o) => /\/\/(identitytoolkit|securetoken)\./.test(String(u?.url || u))
+    ? Promise.race([original.call(window, u, o), new Promise((_, nao) => setTimeout(() => nao(new Error('demorou')), limite))])
+    : original.call(window, u, o);
+  return () => { window.fetch = original; };
+}
+
+// semCopia: usa só a memória, quando o banco do aparelho não responde. O que está nele não é apagado.
+export async function criarNuvem(config, semCopia) {
   const [{ initializeApp }, A, F] = await Promise.all([
     import(FB + 'firebase-app.js'), import(FB + 'firebase-auth.js'), import(FB + 'firebase-firestore.js'),
   ]);
   const app = initializeApp(config);
+  let soltar = apressarLogin();
   const auth = A.initializeAuth(app, { persistence: [A.indexedDBLocalPersistence, A.browserLocalPersistence] });
   auth.languageCode = 'pt-BR';
   const bd = F.initializeFirestore(app, {
     ignoreUndefinedProperties: true,
-    localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }),
+    localCache: semCopia ? F.memoryLocalCache() : F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }),
   });
   const cofre = criarCofre(async (sufixo, corpo) => {
     const r = await fetch(`https://firestore.googleapis.com/v1/projects/${config.projectId}/databases/(default)/documents${sufixo}`, {
@@ -40,7 +52,7 @@ export async function criarNuvem(config) {
   }
 
   return {
-    aoEntrar: cb => A.onAuthStateChanged(auth, u => cb(u && { uid: u.uid, email: u.email })),
+    aoEntrar: cb => A.onAuthStateChanged(auth, u => { soltar?.(); soltar = null; cb(u && { uid: u.uid, email: u.email }); }),
     entrar: (e, s) => A.signInWithEmailAndPassword(auth, e, s),
     redefinir: e => A.sendPasswordResetEmail(auth, e),
     async sair() {

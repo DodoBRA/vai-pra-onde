@@ -14,6 +14,7 @@ import { abrirPublico, publicoNuvem } from './postais.js';
 import { mundo, passaporte, cofres, carregarBrasil, brasilPronto, pontosMundo } from './mundo.js';
 import { centavos, reais } from './util.js';
 
+window.vpoLigou = true; // avisa o socorro do index.html que os arquivos carregaram
 const app = $('#app'), t0 = performance.now();
 const demo = ['localhost', '127.0.0.1'].includes(location.hostname) && !new URLSearchParams(location.search).has('nuvem');
 
@@ -120,7 +121,28 @@ function ouvirItens(vid, tentativa = 0) {
     if (viagem(vid) && tentativa < 8) setTimeout(() => viagem(vid) && ouvirItens(vid, tentativa + 1), 1000 * (tentativa + 1));
   });
 }
+// Quem já abriu neste aparelho tem cópia das viagens, que responde na hora. Se ela não responde, o banco do aparelho
+// está preso: reabre lendo direto da internet, só nesta vez. Nada é apagado, nem o que ainda falta sincronizar.
+const ABRIU = 'vpo-abriu', SEM_COPIA = 'vpo-sem-copia';
+const lembrar = (onde, k, v) => { try { return v === undefined ? onde.getItem(k) : onde.setItem(k, v); } catch { return null; } };
+const semCopia = !demo && lembrar(sessionStorage, SEM_COPIA) === '1';
+if (semCopia) lembrar(sessionStorage, SEM_COPIA, ''); // a próxima abertura volta ao normal
+let vigia;
+function vigiarBanco(uid) {
+  clearTimeout(vigia);
+  if (semCopia || demo || lembrar(localStorage, ABRIU) !== uid) return;
+  vigia = setTimeout(() => {
+    if (S.viagens || !navigator.onLine) return;
+    lembrar(sessionStorage, SEM_COPIA, '1');
+    if (lembrar(sessionStorage, SEM_COPIA) === '1') location.reload();
+  }, 6000);
+}
 function receberViagens(l, doCache) {
+  clearTimeout(vigia);
+  if (!S.viagens) {
+    lembrar(localStorage, ABRIU, S.usuario.uid);
+    if (semCopia) aviso('Abri direto da internet. Para voltar a usar sem sinal, feche o app e abra de novo.');
+  }
   S.viagens = l.filter(v => v.inicio && v.fim);
   const ids = new Set(l.map(v => v.id));
   for (const id of Object.keys(ouvintes)) if (!ids.has(id)) { ouvintes[id]?.(); delete ouvintes[id]; delete S.itens[id]; }
@@ -185,12 +207,14 @@ async function comecar() {
   }
   if (demo) { /* já criada acima */ }
   else if (!FIREBASE) return telaRecado('Quase lá!', 'O app ainda não foi conectado ao Firebase.');
-  else S.nuvem = await (await import('./nuvem.js')).criarNuvem(FIREBASE);
+  else S.nuvem = await (await import('./nuvem.js')).criarNuvem(FIREBASE, semCopia);
   await arq.iniciar(S.nuvem);
   let parar = [];
   S.nuvem.aoEntrar(u => {
     parar.forEach(f => f()); parar = []; S.usuario = u; S.eu = null;
+    clearTimeout(vigia);
     if (!u) return telaLogin();
+    vigiarBanco(u.uid);
     parar.push(S.nuvem.ouvirMembro(u.uid, (m, doCache) => {
       if (!m) { if (!doCache) telaRecado('Falta liberar esta conta', `Crie em <b>membros</b>, no Firestore, um documento com este código:<br><code>${esc(u.uid)}</code>`, true); return; }
       const primeira = !S.eu; S.eu = m.pessoa;
