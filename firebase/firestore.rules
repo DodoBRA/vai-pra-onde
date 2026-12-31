@@ -1,0 +1,50 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // Só entra quem tem um documento em /membros com o próprio UID (criado à mão no console).
+    function membro() {
+      return request.auth != null && exists(/databases/$(db)/documents/membros/$(request.auth.uid));
+    }
+    // Compartilhada: qualquer membro. Privada: só o dono.
+    function visivel(d) {
+      return d.visibilidade == 'compartilhada' || d.dono == request.auth.uid;
+    }
+    function valida(d) {
+      return d.visibilidade in ['compartilhada', 'privada'] && d.dono is string;
+    }
+
+    match /membros/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /familia/{doc} {
+      allow read, create, update: if membro();
+    }
+    match /viagens/{v} {
+      allow read: if membro() && visivel(resource.data);
+      allow create: if membro() && valida(request.resource.data) && request.resource.data.dono == request.auth.uid;
+      allow update: if membro() && visivel(resource.data) && valida(request.resource.data)
+        && request.resource.data.dono == resource.data.dono
+        // só o dono muda entre privada e compartilhada
+        && (request.resource.data.visibilidade == resource.data.visibilidade || resource.data.dono == request.auth.uid);
+      allow delete: if membro() && resource.data.dono == request.auth.uid;
+
+      match /itens/{i} {
+        allow read, write: if membro() && visivel(get(/databases/$(db)/documents/viagens/$(v)).data);
+      }
+      // Partes de fotos e PDFs: seguem a privacidade da viagem.
+      match /arquivos/{a} {
+        allow get, delete: if membro() && visivel(get(/databases/$(db)/documents/viagens/$(v)).data);
+        allow create: if membro() && visivel(get(/databases/$(db)/documents/viagens/$(v)).data)
+          && request.resource.data.keys().hasOnly(['n', 'tam', 'mime', 'dados'])
+          && request.resource.data.dados is bytes
+          && request.resource.data.mime.matches('image/.*|application/pdf');
+      }
+    }
+    match /modelos/{m} {
+      allow read: if membro() && visivel(resource.data);
+      allow create: if membro() && valida(request.resource.data) && request.resource.data.dono == request.auth.uid;
+      allow delete: if membro() && resource.data.dono == request.auth.uid;
+    }
+  }
+}
