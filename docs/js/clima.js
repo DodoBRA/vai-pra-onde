@@ -11,7 +11,7 @@ export const tempo = c => { const x = CODIGOS.find(k => k[0].includes(c)); retur
 
 // Cada dia usa o primeiro lugar marcado no roteiro; sem isso, o último lugar conhecido ou o destino da viagem.
 export function locaisPorDia(v, itens) {
-  const pts = itens.filter(i => i.tipo === 'roteiro' && i.dia && i.local?.lat != null).sort(ordenar);
+  const pts = itens.filter(i => ['roteiro', 'estadia'].includes(i.tipo) && i.dia && i.local?.lat != null).sort(ordenar);
   let ultimo = v.destino?.lat != null ? v.destino : null;
   const r = {};
   for (const d of diasEntre(v.inicio, v.fim)) {
@@ -37,12 +37,12 @@ export async function previsao(v, itens) {
   }
   const r = {};
   await Promise.all([...grupos].map(async ([k, g]) => {
-    const ch = `vpo-clima:${k}`;
+    const ch = `vpo-clima2:${k}`;
     let c = null;
     try { c = JSON.parse(localStorage.getItem(ch)); } catch { /* cópia inválida */ }
     if (!c || Date.now() - c.em > VALIDADE || g.dias.some(d => !c.dias[d])) {
       try {
-        const u = `https://api.open-meteo.com/v1/forecast?latitude=${g.l.lat}&longitude=${g.l.lng}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=16`;
+        const u = `https://api.open-meteo.com/v1/forecast?latitude=${g.l.lat}&longitude=${g.l.lng}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&past_days=1&forecast_days=16`;
         const { daily: x, timezone: fuso } = await (await fetch(u)).json();
         c = { em: Date.now(), dias: Object.fromEntries(x.time.map((t, i) => [t, { cod: x.weather_code[i], max: x.temperature_2m_max[i], min: x.temperature_2m_min[i], chuva: x.precipitation_probability_max[i], fuso }])) };
         localStorage.setItem(ch, JSON.stringify(c));

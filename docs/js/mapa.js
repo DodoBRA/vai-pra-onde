@@ -19,7 +19,7 @@ export function desmontar() { cancelAnimationFrame(anim); anim = 0; mapa?.remove
 
 export function agrupar(itens) {
   const r = [];
-  itens.filter(i => i.tipo === 'roteiro' && i.dia && i.local?.lat != null).sort(ordenar).forEach((i, n) => {
+  itens.filter(i => ['roteiro', 'estadia'].includes(i.tipo) && i.dia && i.local?.lat != null).sort(ordenar).forEach((i, n) => {
     const k = `${i.local.lat},${i.local.lng}`, g = r.find(x => x.k === k);
     if (g) g.itens.push({ ...i, n: n + 1 }); else r.push({ k, lat: i.local.lat, lng: i.local.lng, itens: [{ ...i, n: n + 1 }] });
   });
@@ -27,7 +27,7 @@ export function agrupar(itens) {
 }
 function sequencia(itens) {
   const s = [];
-  for (const i of itens.filter(x => x.tipo === 'roteiro' && x.dia && x.local?.lat != null).sort(ordenar)) {
+  for (const i of itens.filter(x => ['roteiro', 'estadia'].includes(x.tipo) && x.dia && x.local?.lat != null).sort(ordenar)) {
     const u = s[s.length - 1];
     if (!u || u.local.lat !== i.local.lat || u.local.lng !== i.local.lng) s.push(i);
   }

@@ -5,6 +5,7 @@ import { S, pessoa, itens, item, privada, progresso } from './estado.js';
 import { tempo } from './clima.js';
 import { resumo as contas } from './dinheiro.js';
 import { FUSO_CASA } from './config.js';
+import { estrangeira, taxa, MOEDAS, CREDITO } from './cambio.js';
 
 export const TRANSPORTES = { aviao: 'Avião', carro: 'Carro', navio: 'Navio', onibus: 'Ônibus' };
 export const meio = v => TRANSPORTES[v.transporte] ? v.transporte : v.capa?.padrao === 'cruzeiro' ? 'navio' : v.capa?.padrao === 'carro' ? 'carro' : 'aviao';
@@ -21,7 +22,7 @@ export function fase(v) {
 
 // ---------- cartão de embarque ----------
 const lado = (sigla, nome) => sigla ? `<div><b class="sigla">${esc(sigla)}</b><small>${esc(nome)}</small></div>` : `<div><b>${esc(nome)}</b></div>`;
-const trecho = v => `<div class="trecho">${lado(v.de, 'Saída') .replace('<b>Saída</b>', '<b>Casa</b>')}<i class="linha-voo" aria-hidden="true">${ic(meio(v), meio(v))}</i>${lado(v.para, destino(v))}</div>`;
+const trecho = v => `<div class="trecho">${lado(v.de, 'Saída') .replace('<b>Saída</b>', '<b>Casa</b>')}<i class="linha-voo" aria-hidden="true">${ic(meio(v), meio(v))}</i>${lado(v.para, [v.destino, v.destino2, v.destino3].filter(x => x?.nome).map(x => x.nome.split(',')[0]).join(', ') || destino(v))}</div>`;
 
 export function partida(v) {
   const h = itens(v.id, 'voo').concat(itens(v.id, 'roteiro')).filter(i => i.dia === v.inicio && i.hora).map(i => i.hora).sort()[0];
@@ -74,7 +75,7 @@ function quadroClima(v, dia) {
     : quadro(ic('clima'), '', 'Clima', 'Sem previsão', v.destino?.lat == null ? 'Marque o destino no mapa, em Editar viagem' : 'Aparece quando houver internet', `#/v/${v.id}/clima`);
 }
 function quadroFuso(v, dia) {
-  const tz = S.clima[v.id]?.[dia]?.fuso;
+  const c = S.clima[v.id] || {}, tz = (c[dia] || Object.values(c)[0])?.fuso;
   if (!tz || horaEm(tz) === horaEm(FUSO_CASA)) return '';
   return quadro(ic('relogio'), 'azul', 'Hora local', horaEm(tz), `Em casa são ${horaEm(FUSO_CASA)}`);
 }
@@ -95,10 +96,10 @@ function linhaDias(v, dia, total) {
   return `<div class="dias" aria-hidden="true">${s}</div><div class="pontas"><span>Ida</span><b>Dia ${dia} de ${total}</b><span>Volta</span></div>`;
 }
 
-// `atividade` vem de secoes.js para o roteiro de hoje ter os mesmos botões do roteiro.
-export function painel(v, f, atividade, naViagem) {
+// `linhas` vem de secoes.js para o roteiro de hoje ser igual ao do roteiro.
+export function painel(v, f, linhas, naViagem) {
   const h = hoje(), dia = difDias(v.inicio, h) + 1, total = difDias(v.inicio, v.fim) + 1, falta = difDias(h, v.inicio), voces = varios(v), onde = esc(destino(v));
-  const hojeRoteiro = (d, titulo) => { const l = doDia(v, d); return `<section class="bloco hoje"><header><div><span class="rot">${titulo}</span><h2>${l.length ? plural(l.length, 'atividade', 'atividades') : 'Dia livre'}</h2></div><button class="redondo" data-a="nova-atividade" data-dia="${d}" aria-label="Adicionar atividade">${ic('mais')}</button></header>${l.map(i => atividade(v, i, d)).join('') || '<p>Nada programado. Aproveitem para descansar ou descobrir algo novo.</p>'}</section>`; };
+  const hojeRoteiro = (d, titulo) => { const l = doDia(v, d), html = linhas(v, l, d); return `<section class="bloco hoje"><header><div><span class="rot">${titulo}</span><h2>${html ? (l.length ? plural(l.length, 'atividade', 'atividades') : 'Reservas do dia') : 'Dia livre'}</h2></div><button class="redondo" data-a="nova-atividade" data-dia="${d}" aria-label="Adicionar atividade">${ic('mais')}</button></header>${html || '<p>Nada programado. Aproveitem para descansar ou descobrir algo novo.</p>'}</section>`; };
   const abrir = naViagem ? '' : `<a class="bt cheio fraco" href="#/v/${v.id}">Abrir ${esc(v.nome)} ${ic('seta')}</a>`;
   let corpo;
   if (f === 'vespera') corpo = `<section class="painel noite"><span class="rot">${esc(v.nome)}</span><h2>${falta === 1 ? `Amanhã ${voces ? 'vocês' : 'você'} <em>${voces ? 'embarcam.' : 'embarca.'}</em>` : 'Só faltam <em>dois dias.</em>'}</h2>${trecho(v)}</section>
@@ -107,12 +108,18 @@ export function painel(v, f, atividade, naViagem) {
     ${alertasDoc(v)}<div class="duplas">${quadroDocs(v)}${quadroClima(v, h)}</div>${hojeRoteiro(h, 'Hoje no roteiro')}${confere(v)}`;
   else if (f === 'viagem') corpo = `<section class="painel"><span class="rot">${esc(v.nome)}</span><h2>Aproveitem <em>${onde}.</em></h2>${linhaDias(v, dia, total)}</section>`.replace('Aproveitem', voces ? 'Aproveitem' : 'Aproveite')
     + `<div class="duplas">${quadroClima(v, h)}${quadroFuso(v, h)}${quadroGastos(v)}</div>${hojeRoteiro(h, `Hoje · dia ${dia}`)}
-    <div class="acoes"><button class="bt fraco" data-a="novo-gasto">${ic('dinheiro')} Anotar gasto</button><button class="bt fraco" data-a="novas-fotos">${ic('diario')} Pôr fotos</button></div><div class="legenda"></div>`
+    <div class="acoes"><button class="bt fraco" data-a="novo-gasto">${ic('dinheiro')} Anotar gasto</button><button class="bt fraco" data-a="novas-fotos">${ic('diario')} Pôr fotos</button></div>${conversor(v)}`
     + (doDia(v, somaDias(h, 1)).length ? hojeRoteiro(somaDias(h, 1), 'Amanhã') : '');
   else corpo = `<section class="painel"><span class="rot">${esc(v.nome)}</span><h2>${passou(v) ? `${voces ? 'Bem-vindos' : 'Que bom ter você'} <em>de volta!</em>` : 'Último dia <em>por aqui.</em>'}</h2><p>${passou(v) ? 'Falta só guardar esta viagem na memória.' : 'Confira se nada ficou no hotel e carimbe quando chegar em casa.'}</p>${passou(v) ? '' : linhaDias(v, dia, total)}
       ${v.carimbo ? '' : `<button class="bt cheio coral" data-a="carimbar">${ic('carimbo')} Carimbar a viagem</button>`}</section>
     ${passou(v) ? '' : hojeRoteiro(h, 'Hoje no roteiro')}<div class="duplas">${quadroGastos(v)}${quadro(ic('diario'), 'rosa', 'Diário', plural(itens(v.id, 'foto').length, 'foto', 'fotos'), 'Guarde as melhores', `#/v/${v.id}/diario`)}</div>`;
   return `<section class="embarque" data-v="${v.id}"><div class="etiqueta"><span class="etq">Modo embarque</span></div>${corpo}${abrir}</section>`;
+}
+
+function conversor(v) {
+  const m = estrangeira(v), t = m && taxa(m);
+  if (!t) return '';
+  return `<section class="bloco"><span class="rot">Quanto dá em reais?</span><h2>Conversor rápido</h2><div class="conversor"><label><span>${m}</span><input data-rapido="conv" data-conv="${m}" inputmode="decimal" value="10" aria-label="Valor em ${esc(MOEDAS[m])}"></label><b>=</b><output>${reais(Math.round(1000 * t))}</output></div>${CREDITO}</section>`;
 }
 
 // ---------- carimbo ----------

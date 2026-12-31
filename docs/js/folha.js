@@ -62,9 +62,10 @@ function campoHtml(c, v) {
   const at = `id="${id}" name="${c.nome}" ${req} placeholder="${esc(c.dica || '')}"`;
   switch (c.tipo) {
     case 'area': return `<div class="campo">${rot}<textarea ${at} rows="${c.linhas || 3}">${esc(v)}</textarea></div>`;
-    case 'reais': return `<div class="campo">${rot}<div class="reais"><span>R$</span><input ${at} inputmode="decimal" autocomplete="off" value="${esc(campoReais(v))}"></div></div>`;
+    case 'reais': return `<div class="campo">${rot}<div class="reais ${c.simbolo === '' ? 'sem' : ''}"><span>${c.simbolo ?? 'R$'}</span><input ${at} inputmode="decimal" autocomplete="off" value="${esc(campoReais(v))}"></div></div>`;
     case 'escolha': return `<fieldset class="campo"><legend>${esc(c.rotulo)}</legend><div class="fichas">${c.opcoes.map(o =>
       `<label><input type="radio" name="${c.nome}" value="${esc(o.valor)}" ${o.valor === (v ?? c.opcoes[0].valor) ? 'checked' : ''}><span>${o.icone ? ic(o.icone) : ''}${esc(o.texto)}</span></label>`).join('')}</div>${c.ajuda ? `<small>${esc(c.ajuda)}</small>` : ''}</fieldset>`;
+    case 'lista': return `<div class="campo">${rot}<select id="${id}" name="${c.nome}">${c.opcoes.map(o => `<option value="${esc(o.valor)}" ${o.valor === (v ?? c.opcoes[0].valor) ? 'selected' : ''}>${esc(o.texto)}</option>`).join('')}</select></div>`;
     case 'varios': return `<fieldset class="campo"><legend>${esc(c.rotulo)}</legend><div class="fichas">${c.opcoes.map(o =>
       `<label><input type="checkbox" name="${c.nome}" value="${esc(o.valor)}" ${(v ?? []).includes(o.valor) ? 'checked' : ''}><span>${esc(o.texto)}</span></label>`).join('')}</div></fieldset>`;
     case 'capa': return `<fieldset class="campo"><legend>${esc(c.rotulo)}</legend><div class="capas">${['praia', 'aviao', 'carro', 'cruzeiro'].map(k =>

@@ -6,12 +6,17 @@ import { img, offline } from './arquivos.js';
 import { tempo, situacao } from './clima.js';
 import { resumo as contas, acertos } from './dinheiro.js';
 import { fase, passe, painel, carimbo } from './embarque.js';
+import { voos, cofrinho, reservasDoDia, linhaReserva, guardado, metaDe } from './reservas.js';
+import { naMoeda } from './cambio.js';
+
+export const LUGARES = { passeio: 'Passeios', comida: 'Comidas', praia: 'Praias e natureza', compras: 'Compras', outro: 'Outros' };
+export const CATS = { comida: ['Comida', '#ddbb5f'], hospedagem: ['Hospedagem', '#53698a'], transporte: ['Transporte', '#3f7d72'], passeio: ['Passeios', '#a9655c'], compras: ['Compras', '#d99a90'], outro: ['Outros', '#a89c86'] };
 
 export const SECOES = {
-  roteiro: 'Roteiro', mapa: 'Mapa', mala: 'Mala', passeios: 'Passeios e ideias', docs: 'Documentos',
-  dinheiro: 'Dinheiro', diario: 'Diário de fotos', clima: 'Clima', pendencias: 'Pendências',
+  roteiro: 'Roteiro', mapa: 'Mapa', voos: 'Voos e estadia', mala: 'Mala', passeios: 'Lugares e passeios', docs: 'Documentos',
+  dinheiro: 'Dinheiro', cofrinho: 'Cofrinho', diario: 'Diário de fotos', clima: 'Clima', pendencias: 'Pendências',
 };
-const ICONE = { passeios: 'passeio' };
+const ICONE = { passeios: 'passeio', voos: 'aviao', cofrinho: 'porco' };
 export const iconeDe = s => ICONE[s] || s;
 export const TIPOS_DOC = { passagem: 'Passagens', hotel: 'Hospedagem', carro: 'Aluguel de carro', ingresso: 'Ingressos', outro: 'Outros' };
 
@@ -35,7 +40,7 @@ export function inicio() {
     <header class="ola"><img src="img/icone-192.png" alt="" width="56" height="56"><div><span class="rot">${h < 5 || h > 17 ? 'Boa noite' : h < 12 ? 'Bom dia' : 'Boa tarde'}, ${esc(pessoa(S.eu).nome)}</span><h1>Vai pra <em>onde?</em></h1></div>
       <button class="redondo" data-a="buscar" aria-label="Buscar">${ic('busca')}</button><button class="redondo" data-a="conta" aria-label="Conta">${ic('ajustes')}</button></header>
     ${S.busca != null ? `<input class="busca" type="search" data-rapido="busca" data-busca placeholder="Buscar viagem, lugar ou passeio" value="${esc(S.busca)}">` : ''}
-    ${emFase.map(v => painel(v, fase(v), atividade)).join('')}
+    ${emFase.map(v => painel(v, fase(v), linhasDoDia)).join('')}
     ${prox.map((v, i) => passe(v, capa(v), !i && !q && !emFase.length)).join('') || (emFase.length ? '' : q ? vazio('busca', 'Nada encontrado', 'Tente outra palavra.') : vazio('mapa', 'Nenhuma viagem marcada', 'Toque em Nova viagem e comece a sonhar.'))}
     ${foram.length ? `<h2 class="secao">Já <em>fomos</em></h2><div class="memorias">${foram.map(v => `<a class="memoria" href="#/v/${v.id}">${capa(v)}<div><strong>${esc(v.nome)}</strong><small>${esc(fmtPeriodo(v.inicio, v.fim))}</small></div>${v.carimbo ? carimbo(v) : ''}${privada(v) ? ic('cadeado') : ''}</a>`).join('')}</div>` : ''}
   </main><button class="fab largo" data-a="nova-viagem">${ic('mais')} Nova viagem</button>`;
@@ -53,9 +58,11 @@ function detalheBloco(v, s) {
   const n = t => itens(v.id, t);
   switch (s) {
     case 'roteiro': { const q = n('roteiro').length; return q ? plural(q, 'atividade', 'atividades') : 'Comece por aqui'; }
-    case 'mapa': { const q = n('roteiro').filter(i => i.dia && i.local?.lat != null).length; return q ? plural(q, 'ponto', 'pontos') : 'Sem pontos'; }
+    case 'mapa': { const q = n('roteiro').concat(n('estadia')).filter(i => i.dia && i.local?.lat != null).length; return q ? plural(q, 'ponto', 'pontos') : 'Sem pontos'; }
     case 'mala': { const m = n('mala'); return m.length ? `${m.filter(i => i.feito).length} de ${m.length} na mala` : 'Montar mala'; }
     case 'passeios': { const p = n('passeio'), c = p.filter(i => i.comprado).length; return p.length ? `${plural(c, 'comprado', 'comprados')}, ${plural(p.length - c, 'ideia', 'ideias')}` : 'Guardar ideias'; }
+    case 'voos': { const a = n('voo').length, b = n('estadia').length; return a + b ? [a && plural(a, 'trecho', 'trechos'), b && plural(b, 'estadia', 'estadias')].filter(Boolean).join(', ') : 'Adicionar reservas'; }
+    case 'cofrinho': { const m = metaDe(v); return m ? `Guardado ${reais(guardado(v))}` : 'Definir meta'; }
     case 'docs': { const q = n('doc').length; return q ? plural(q, 'arquivo', 'arquivos') : 'Anexar PDFs'; }
     case 'dinheiro': { const t = contas(S.itens[v.id] || []).total; return t ? reais(t) : v.orcamento ? `Previsto ${reais(v.orcamento)}` : 'Definir orçamento'; }
     case 'diario': { const q = n('foto').length; return q ? plural(q, 'foto', 'fotos') : 'Álbum vazio'; }
@@ -65,11 +72,11 @@ function detalheBloco(v, s) {
 }
 export function resumo(v) {
   const p = progresso(v), h = hoje(), dia = h >= v.inicio && !passou(v) ? h : null, f = fase(v);
-  const ordem = passou(v) ? ['diario', 'roteiro', 'mapa', 'dinheiro', 'docs', 'passeios', 'mala', 'clima', 'pendencias'] : Object.keys(SECOES);
+  const ordem = passou(v) ? ['diario', 'roteiro', 'mapa', 'dinheiro', 'voos', 'docs', 'passeios', 'mala', 'cofrinho', 'clima', 'pendencias'] : Object.keys(SECOES);
   return `<main class="pagina viagem"><div class="heroi">${capa(v)}<div class="topo"><a class="redondo" href="#/" aria-label="Voltar para o início">${ic('voltar')}</a>${selo(v)}<button class="redondo" data-a="opcoes-viagem" aria-label="Opções da viagem">${ic('menu')}</button></div>
       <div class="base"><span class="conta ${dia ? 'agora' : ''}">${esc(contagem(v))}</span><h1>${esc(v.nome)}</h1><p>${esc(fmtPeriodo(v.inicio, v.fim))}</p><div class="bolas">${(v.pessoas || []).map(bola).join('')}</div></div>${v.carimbo ? `<div class="no-heroi">${carimbo(v)}</div>` : ''}</div>
     <div class="folga">
-    ${f ? painel(v, f, atividade, true) : ''}
+    ${f ? painel(v, f, linhasDoDia, true) : ''}
     ${passou(v) && !v.carimbo && !f ? `<button class="bt cheio coral" data-a="carimbar" style="margin-bottom:16px">${ic('carimbo')} Carimbar a viagem</button>` : ''}
     ${passou(v) ? '' : `<a class="bloco prepara" href="#/v/${v.id}/pendencias"><div><strong>Preparação</strong><b>${p.pct}%</b></div>${barra(p.pct, 'Preparação')}<small>${p.total ? `${p.ok} de ${p.total} pendências resolvidas` : 'Anote o que falta resolver'}</small></a>`}
     <div class="ladrilhos">${ordem.map((s, i) => `<a href="#/v/${v.id}/${s}" class="lad ${s}" style="--i:${i}"><span>${ic(iconeDe(s))}</span><strong>${SECOES[s]}</strong><small>${esc(detalheBloco(v, s))}</small></a>`).join('')}</div>
@@ -81,15 +88,19 @@ function atividade(v, i, dia) {
   return `<article class="ativ ${segue ? 'segue' : ''}"><time>${segue ? '' : esc(i.hora || '')}</time><div><button class="limpo" data-a="editar-atividade" data-id="${i.id}"><strong>${esc(i.texto)}</strong>
     ${varios && dia ? `<small>Dia ${difDias(i.dia, dia) + 1} de ${difDias(i.dia, i.diaFim) + 1}</small>` : ''}${i.local?.nome ? `<small>${ic('pino')}${esc(i.local.nome)}</small>` : ''}${i.notas && !segue ? `<p>${esc(i.notas)}</p>` : ''}</button>${segue ? '' : botaoWaze(i.local)}</div></article>`;
 }
+// Junta atividades, voos e estadias do dia na ordem do relógio.
+export function linhasDoDia(v, l, d) {
+  return [...reservasDoDia(v, d).map(r => [r.hora || '', linhaReserva(r)]), ...l.map(i => [d === i.dia ? i.hora || '' : '', atividade(v, i, d)])].sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]).join('');
+}
 export function roteiro(v) {
   const r = itens(v.id, 'roteiro').sort(ordenar), dentro = diasEntre(v.inicio, v.fim), h = hoje();
   const fora = [...new Set(r.filter(i => i.dia && !dentro.includes(i.dia)).map(i => i.dia))];
   const semDia = r.filter(i => !i.dia);
-  return `${semDia.length ? `<section class="dia"><h2>Falta definir o dia</h2>${semDia.map(i => atividade(v, i)).join('')}</section>` : ''}
+  return `<div class="acoes esq imprime"><button class="bt mini fraco" data-a="imprimir">${ic('imprimir')} Imprimir ou salvar PDF</button></div>${semDia.length ? `<section class="dia"><h2>Falta definir o dia</h2>${semDia.map(i => atividade(v, i)).join('')}</section>` : ''}
     ${[...dentro, ...fora].sort().map(d => {
     const l = r.filter(i => i.dia && i.dia <= d && (i.diaFim || i.dia) >= d), c = S.clima[v.id]?.[d];
     return `<section class="dia ${d === h ? 'atual' : ''}" ${d === h ? 'id="dia-hoje"' : ''}><h2><span>${esc(fmtDiaLongo(d))}</span>${d === h ? '<em>Hoje</em>' : ''}${c ? `<i title="${esc(tempo(c.cod).texto)}">${tempo(c.cod).icone} ${Math.round(c.max)}°</i>` : ''}</h2>
-      ${l.map(i => atividade(v, i, d)).join('')}<button class="bt texto" data-a="nova-atividade" data-dia="${d}">${ic('mais')} ${l.length ? 'Adicionar' : 'Dia livre. Adicionar algo'}</button></section>`;
+      ${linhasDoDia(v, l, d)}<button class="bt texto" data-a="nova-atividade" data-dia="${d}">${ic('mais')} ${l.length ? 'Adicionar' : 'Dia livre. Adicionar algo'}</button></section>`;
   }).join('')}`;
 }
 
@@ -123,28 +134,33 @@ export function passeios(v) {
       ${i.dia ? `<small>${ic('roteiro')}${esc(fmtSemana(i.dia))}, ${esc(fmtDia(i.dia))}${i.hora ? ' às ' + esc(i.hora) : ''}</small>` : ''}${i.local?.nome ? `<small>${ic('pino')}${esc(i.local.nome)}</small>` : ''}${i.notas ? `<p>${esc(i.notas)}</p>` : ''}</button>
       <div class="acoes esq">${i.arq ? `<button class="bt mini" data-a="ver-arquivo" data-id="${i.id}">${ic('passeio')} Voucher</button>` : ''}${linkSeguro(i.link) ? `<a class="bt mini fraco" href="${esc(linkSeguro(i.link))}" target="_blank" rel="noopener noreferrer">${ic('link')} Abrir link</a>` : ''}
       ${i.comprado ? botaoWaze(i.local) : `<button class="bt mini fraco" data-a="comprei" data-id="${i.id}">${ic('certo')} Compramos</button>`}<button class="bt mini fraco" data-a="por-no-roteiro" data-id="${i.id}">${ic('roteiro')} Pôr no roteiro</button></div></article>`;
-  if (!p.length) return vazio('passeio', 'Nenhum passeio ainda', 'Guarde aqui os passeios comprados e as ideias para decidir lá.');
-  return `<h2 class="secao">Comprados</h2>${c.map(card).join('') || '<p class="legenda">Nada comprado ainda.</p>'}<h2 class="secao">Ideias</h2>${d.map(card).join('') || '<p class="legenda">Nenhuma ideia guardada.</p>'}`;
+  if (!p.length) return vazio('passeio', 'Nenhum lugar ainda', 'Guarde passeios, restaurantes e links do Instagram ou do Maps para decidir lá.');
+  const cat = i => LUGARES[i.cat] ? i.cat : 'passeio', cats = Object.keys(LUGARES).filter(k => p.some(i => cat(i) === k)), fil = cats.includes(S.filtro) ? S.filtro : '';
+  const so = l => l.filter(i => !fil || cat(i) === fil).map(card).join('');
+  return `${cats.length > 1 ? `<div class="gente filtros">${['', ...cats].map(k => `<button data-a="filtrar" data-id="${k}" aria-pressed="${k === fil}">${k ? LUGARES[k] : 'Todos'} <small>${k ? p.filter(i => cat(i) === k).length : p.length}</small></button>`).join('')}</div>` : ''}
+    <h2 class="secao">Comprados</h2>${so(c) || '<p class="legenda">Nada comprado ainda.</p>'}<h2 class="secao">Ideias</h2>${so(d) || '<p class="legenda">Nenhuma ideia guardada.</p>'}`;
 }
-
-export const arquivosDaViagem = v => (S.itens[v.id] || []).filter(i => (i.tipo === 'doc' || i.tipo === 'passeio') && i.arq);
+export const arquivosDaViagem = v => (S.itens[v.id] || []).filter(i => ['doc', 'passeio', 'voo', 'estadia'].includes(i.tipo) && i.arq);
 export function docs(v) {
-  const l = itens(v.id, 'doc').sort((a, b) => a.ordem - b.ordem), vs = itens(v.id, 'passeio').filter(i => i.arq), tudo = arquivosDaViagem(v);
+  const l = itens(v.id, 'doc').sort((a, b) => a.ordem - b.ordem), tudo = arquivosDaViagem(v), vs = tudo.filter(i => i.tipo !== 'doc');
   if (!tudo.length) return vazio('docs', 'Nenhum documento', 'Anexe passagens, reserva do hotel, aluguel de carro e ingressos.');
   const falta = tudo.filter(i => !offline.has(i.arq.caminho)).length;
-  const linha = i => `<li><button class="arquivo" data-a="ver-arquivo" data-id="${i.id}"><span class="tipo ${i.arq.mime === 'application/pdf' ? 'pdf' : 'foto'}">${i.arq.mime === 'application/pdf' ? 'PDF' : 'Foto'}</span><span>${esc(i.texto)}<small>${offline.has(i.arq.caminho) ? `${ic('certo')}Disponível offline` : 'Só com internet'}</small></span></button>${i.tipo === 'doc' ? `<button class="redondo leve" data-a="editar-doc" data-id="${i.id}" aria-label="Editar ${esc(i.texto)}">${ic('lapis')}</button>` : ''}</li>`;
+  const linha = i => `<li><button class="arquivo" data-a="ver-arquivo" data-id="${i.id}"><span class="tipo ${i.arq.mime === 'application/pdf' ? 'pdf' : 'foto'}">${i.arq.mime === 'application/pdf' ? 'PDF' : 'Foto'}</span><span>${esc(i.tipo === 'voo' ? `${i.de || '?'} → ${i.para || '?'}` : i.texto)}<small>${offline.has(i.arq.caminho) ? `${ic('certo')}Disponível offline` : 'Só com internet'}</small></span></button>${i.tipo === 'doc' ? `<button class="redondo leve" data-a="editar-doc" data-id="${i.id}" aria-label="Editar ${esc(i.texto)}">${ic('lapis')}</button>` : ''}</li>`;
   return `<button class="bt cheio ${falta ? '' : 'pronto'}" data-a="baixar-tudo" ${falta ? '' : 'disabled'}>${ic(falta ? 'baixar' : 'certo')} ${falta ? `Baixar para offline (${falta})` : 'Tudo disponível offline'}</button>
     ${Object.entries(TIPOS_DOC).map(([k, t]) => { const x = l.filter(i => (TIPOS_DOC[i.cat] ? i.cat : 'outro') === k); return x.length ? `<h2 class="secao">${t}</h2><ul class="lista">${x.map(linha).join('')}</ul>` : ''; }).join('')}
-    ${vs.length ? `<h2 class="secao">Vouchers dos passeios</h2><ul class="lista">${vs.map(linha).join('')}</ul>` : ''}`;
+    ${vs.length ? `<h2 class="secao">Vouchers e reservas</h2><ul class="lista">${vs.map(linha).join('')}</ul>` : ''}`;
 }
 
 export function dinheiro(v) {
   const l = (S.itens[v.id] || []).filter(i => i.tipo === 'gasto' || i.tipo === 'acerto').sort((a, b) => (b.dia || '').localeCompare(a.dia || '') || b.ordem - a.ordem);
   const c = contas(l), pct = v.orcamento ? Math.round(c.total / v.orcamento * 100) : 0, pg = pagantes(v), ac = acertos(c.saldo);
+  const cats = Object.keys(CATS).map(k => [k, l.filter(i => i.tipo === 'gasto' && (CATS[i.cat] ? i.cat : 'outro') === k).reduce((s, i) => s + i.valor, 0)]).filter(x => x[1]).sort((x, y) => y[1] - x[1]);
+  const nd = Math.max(1, hoje() < v.inicio ? difDias(v.inicio, v.fim) + 1 : difDias(v.inicio, hoje() > v.fim ? v.fim : hoje()) + 1);
   const divide = i => (i.divide?.length || 1) > 1 ? 'dividido' : i.divide?.[0] && i.divide[0] !== i.pago ? `para ${pessoa(i.divide[0]).nome}` : 'sem dividir';
   return `<section class="bloco cofre"><small>Gasto até agora</small><strong>${reais(c.total)}</strong>${v.orcamento ? `${barra(Math.min(100, pct), 'Orçamento usado')}<p class="${pct > 100 ? 'vermelho' : ''}">${pct > 100 ? `Passou ${reais(c.total - v.orcamento)} do previsto de ${reais(v.orcamento)}` : `Restam ${reais(v.orcamento - c.total)} de ${reais(v.orcamento)}`}</p>` : ''}<button class="bt mini fraco" data-a="orcamento">${ic('lapis')} ${v.orcamento ? 'Mudar orçamento' : 'Definir orçamento'}</button></section>
+    ${cats.length ? `<section class="bloco"><header><div><span class="rot">Para onde foi</span><h2>${reais(Math.round(c.total / nd))} por dia</h2></div></header><div class="fatias" aria-hidden="true">${cats.map(([k, x]) => `<i style="flex:${x};background:${CATS[k][1]}"></i>`).join('')}</div><ul class="cats">${cats.map(([k, x]) => `<li><i style="background:${CATS[k][1]}"></i><span>${CATS[k][0]}</span><b>${reais(x)}</b></li>`).join('')}</ul></section>` : ''}
     ${!privada(v) && pg.length > 1 && l.length ? `<section class="bloco acerto"><h2>Acerto</h2>${ac.map(a => `<p>${bola(a.de)} <span><b>${esc(pessoa(a.de).nome)}</b> deve <b>${reais(a.valor)}</b> para <b>${esc(pessoa(a.para).nome)}</b></span></p><button class="bt mini" data-a="acertar" data-de="${esc(a.de)}" data-para="${esc(a.para)}" data-valor="${a.valor}">${ic('certo')} Marcar como pago</button>`).join('') || '<p>Tudo certo entre vocês.</p>'}<small>${pg.map(p => `${esc(pessoa(p).nome)} pagou ${reais(c.pagou[p] || 0)}`).join(' · ')}</small></section>` : ''}
-    ${l.length ? `<h2 class="secao">Lançamentos</h2><ul class="lista">${l.map(i => `<li><button class="gasto" data-a="editar-gasto" data-id="${i.id}">${bola(i.tipo === 'acerto' ? i.de : i.pago)}<span>${esc(i.tipo === 'acerto' ? `Acerto para ${pessoa(i.para).nome}` : i.texto)}<small>${i.dia ? esc(fmtDia(i.dia)) + ' · ' : ''}${i.tipo === 'acerto' ? 'pagamento entre vocês' : `${esc(pessoa(i.pago).nome)} pagou${privada(v) ? '' : ', ' + esc(divide(i))}`}</small></span><b>${reais(i.valor)}</b></button></li>`).join('')}</ul>` : vazio('dinheiro', 'Nenhum gasto lançado', 'Lance o primeiro gasto no botão abaixo.')}`;
+    ${l.length ? `<h2 class="secao">Lançamentos</h2><ul class="lista">${l.map(i => `<li><button class="gasto" data-a="editar-gasto" data-id="${i.id}">${bola(i.tipo === 'acerto' ? i.de : i.pago)}<span>${esc(i.tipo === 'acerto' ? `Acerto para ${pessoa(i.para).nome}` : i.texto)}<small>${i.dia ? esc(fmtDia(i.dia)) + ' · ' : ''}${i.tipo === 'acerto' ? 'pagamento entre vocês' : `${esc(pessoa(i.pago).nome)} pagou${privada(v) ? '' : ', ' + esc(divide(i))}`}</small></span><b>${reais(i.valor)}${i.moeda && i.moeda !== 'BRL' ? `<small>${esc(naMoeda(i.valorMoeda, i.moeda))}</small>` : ''}</b></button></li>`).join('')}</ul>` : vazio('dinheiro', 'Nenhum gasto lançado', 'Lance o primeiro gasto no botão abaixo.')}`;
 }
 
 export const fotosDe = v => itens(v.id, 'foto').sort((a, b) => (a.dia || '').localeCompare(b.dia || '') || a.ordem - b.ordem);
@@ -169,6 +185,6 @@ export function clima(v) {
     ${falta ? `<p class="legenda">${plural(falta, 'dia ainda está fora', 'dias ainda estão fora')} do alcance da previsão.</p>` : ''}<p class="legenda">Atualizado ${new Date(Math.min(...dias.map(d => c[d].em))).toLocaleString('pt-BR', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}. Dados: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></p>`;
 }
 
-export const BOTAO = { roteiro: ['nova-atividade', 'Atividade'], passeios: ['novo-passeio', 'Passeio ou ideia'], docs: ['novo-doc', 'Documento'], dinheiro: ['novo-gasto', 'Gasto'], diario: ['novas-fotos', 'Fotos'] };
-export const TELAS = { roteiro, mapa: mapaTela, mala, passeios, docs, dinheiro, diario, clima, pendencias };
+export const BOTAO = { roteiro: ['nova-atividade', 'Atividade'], passeios: ['novo-passeio', 'Lugar ou ideia'], docs: ['novo-doc', 'Documento'], dinheiro: ['novo-gasto', 'Gasto'], cofrinho: ['novo-deposito', 'Depósito'], diario: ['novas-fotos', 'Fotos'] };
+export const TELAS = { roteiro, mapa: mapaTela, voos, cofrinho, mala, passeios, docs, dinheiro, diario, clima, pendencias };
 export { souDono };

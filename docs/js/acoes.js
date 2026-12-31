@@ -7,7 +7,9 @@ import { LIMITE } from './cofre.js';
 import * as mapa from './mapa.js';
 import { MODELOS, itensDoModelo } from './modelos.js';
 import { TRANSPORTES, meio, listaConfere, carimbo } from './embarque.js';
-import { SECOES, TIPOS_DOC, iconeDe, arquivosDaViagem, fotosDe } from './secoes.js';
+import { SECOES, TIPOS_DOC, LUGARES, CATS, iconeDe, arquivosDaViagem, fotosDe } from './secoes.js';
+import * as cambio from './cambio.js';
+import { impresso, metaDe, nomeTrecho } from './reservas.js';
 
 let redesenhar = () => {};
 export const ligar = f => { redesenhar = f; };
@@ -43,23 +45,27 @@ async function editarViagem(v) {
     campos: [
       { nome: 'nome', rotulo: 'Nome da viagem', obrigatorio: true, dica: 'Ex.: Férias em Gramado' },
       { nome: 'destino', rotulo: 'Destino principal', tipo: 'local', dica: 'Cidade, estado' },
-      { nome: 'inicio', rotulo: 'Ida', tipo: 'date', obrigatorio: true }, { nome: 'fim', rotulo: 'Volta', tipo: 'date', obrigatorio: true },
+      { nome: 'destino2', rotulo: 'Segundo destino (se tiver)', tipo: 'local', dica: 'Cidade, estado' }, ...(v?.destino2 ? [{ nome: 'destino3', rotulo: 'Terceiro destino (se tiver)', tipo: 'local', dica: 'Cidade, estado' }] : []),
+      { nome: 'inicio', rotulo: 'Ida', tipo: 'date', obrigatorio: true }, { nome: 'fim', rotulo: 'Volta', tipo: 'date', ajuda: 'Deixe vazio se for bate e volta.' },
       ...(podeMudar ? [{ nome: 'visibilidade', rotulo: 'Quem pode ver', tipo: 'escolha', ajuda: 'Viagem privada não aparece para mais ninguém. Dá para mudar depois.', opcoes: [{ valor: 'compartilhada', texto: 'Compartilhada', icone: 'pessoas' }, { valor: 'privada', texto: 'Só eu', icone: 'cadeado' }] }] : []),
       { nome: 'pessoas', rotulo: 'Quem vai', tipo: 'varios', opcoes: gente, obrigatorio: true },
       { nome: 'transporte', rotulo: 'Como vão', tipo: 'escolha', opcoes: Object.entries(TRANSPORTES).map(([valor, texto]) => ({ valor, texto, icone: valor })) },
       { nome: 'de', rotulo: 'Sigla de onde saem', dica: 'Ex.: VIX', ajuda: 'Opcional. Aparece no cartão de embarque.' }, { nome: 'para', rotulo: 'Sigla de onde chegam', dica: 'Ex.: MCZ' },
+      { nome: 'moeda', rotulo: 'Moeda de lá', tipo: 'lista', opcoes: Object.entries(cambio.MOEDAS).map(([valor, t]) => ({ valor, texto: `${t} (${valor})` })) },
       { nome: 'capa', rotulo: 'Capa', tipo: 'capa' }, { nome: 'notas', rotulo: 'Anotações', tipo: 'area' },
     ],
-    validar: x => x.fim < x.inicio ? 'A volta precisa ser depois da ida.' : '',
+    validar: x => x.fim && x.fim < x.inicio ? 'A volta precisa ser depois da ida.' : '',
   });
   if (r?.acao !== 'salvar') return;
   const { capa, ...d } = r.v, id = v?.id || S.nuvem.novoId();
+  d.fim ||= d.inicio;
   d.de = d.de.toUpperCase().slice(0, 5); d.para = d.para.toUpperCase().slice(0, 5);
   if (v && d.visibilidade === 'compartilhada' && privada(v) && !await confirmar({ titulo: 'Compartilhar esta viagem?', texto: 'Tudo dentro dela passa a aparecer para a família: roteiro, gastos, documentos e fotos.', sim: 'Compartilhar', perigo: false })) d.visibilidade = 'privada';
   const antiga = v?.capa?.arq;
   if (capa.escolha && capa.escolha !== 'propria') d.capa = { padrao: capa.escolha, arq: null };
   else if (!v) d.capa = { padrao: 'carro', arq: null };
   if (!v) Object.assign(d, { dono: S.usuario.uid, criada: Date.now() });
+  if (cambio.estrangeira(d)) cambio.atualizar().then(x => x && redesenhar());
   const gravou = gravarViagem(id, d);
   if (capa.escolha === 'propria' && capa.foto) {
     if (navigator.onLine) await gravou; // a regra dos arquivos confere a viagem, então ela precisa existir antes
@@ -98,13 +104,13 @@ async function editarAtividade(v, i, dia) {
 }
 async function editarPasseio(v, i, extra = {}) {
   const r = await formulario({
-    titulo: i ? 'Editar passeio' : 'Novo passeio ou ideia', excluir: i && 'Apagar passeio',
+    titulo: i ? 'Editar lugar' : 'Novo lugar ou ideia', excluir: i && 'Apagar lugar',
     valores: { ...(i ? { ...i, situacao: i.comprado ? 'sim' : 'nao', voucher: i.arq } : { situacao: 'nao' }), ...extra },
-    campos: [{ nome: 'texto', rotulo: 'Nome', obrigatorio: true, dica: 'Ex.: Passeio de jangada' }, { nome: 'situacao', rotulo: 'Situação', tipo: 'escolha', opcoes: [{ valor: 'nao', texto: 'Ideia' }, { valor: 'sim', texto: 'Comprado' }] },
-      { nome: 'preco', rotulo: 'Preço', tipo: 'reais' }, { nome: 'link', rotulo: 'Link', tipo: 'url', dica: 'https://' }, { nome: 'dia', rotulo: 'Data', tipo: 'date' }, { nome: 'hora', rotulo: 'Horário', tipo: 'time' },
+    campos: [{ nome: 'texto', rotulo: 'Nome', obrigatorio: true, dica: 'Ex.: Passeio de jangada' }, { nome: 'cat', rotulo: 'Tipo', tipo: 'escolha', opcoes: Object.entries(LUGARES).map(([valor, texto]) => ({ valor, texto })) }, { nome: 'link', rotulo: 'Link', tipo: 'url', dica: 'Instagram, Maps ou site' }, { nome: 'situacao', rotulo: 'Situação', tipo: 'escolha', opcoes: [{ valor: 'nao', texto: 'Ideia' }, { valor: 'sim', texto: 'Comprado' }] },
+      { nome: 'preco', rotulo: 'Preço', tipo: 'reais' }, { nome: 'dia', rotulo: 'Data', tipo: 'date' }, { nome: 'hora', rotulo: 'Horário', tipo: 'time' },
       { nome: 'local', rotulo: 'Local', tipo: 'local' }, { nome: 'voucher', rotulo: 'Voucher (PDF ou foto)', tipo: 'arquivo' }, { nome: 'notas', rotulo: 'Observações', tipo: 'area' }],
   });
-  if (r?.acao === 'excluir') return apagarItem(v, i, 'Apagar passeio?');
+  if (r?.acao === 'excluir') return apagarItem(v, i, 'Apagar lugar?');
   if (!r) return;
   const { situacao, voucher, ...d } = r.v;
   if (d.link && !/^https?:\/\//i.test(d.link)) d.link = 'https://' + d.link;
@@ -126,20 +132,62 @@ async function editarDoc(v, i) {
     if (a) gravar(v.id, id, { tipo: 'doc', ordem: Date.now(), autor: S.eu, cat: r.v.cat, texto: r.v.texto ? r.v.texto + (r.v.arquivos.length > 1 ? ` ${n + 1}` : '') : f.name.replace(/\.[^.]+$/, ''), arq: a });
   }
 }
+const numero = s => parseFloat(String(s || '').replace(/\.(?=.*,)/g, '').replace(',', '.'));
+// Reservas têm um arquivo opcional junto, como o voucher dos passeios.
+async function salvarReserva(v, i, tipo, { arquivo, ...d }) {
+  const id = i ? gravar(v.id, i.id, d) : criar(v.id, { tipo, ...d });
+  if (arquivo) { const a = await subir(v.id, id, arquivo); if (a) { gravar(v.id, id, { arq: a }); if (i?.arq) arq.apagar(i.arq).catch(console.warn); } }
+}
+async function editarVoo(v, i) {
+  const r = await formulario({ titulo: i ? 'Editar trecho' : 'Novo trecho', excluir: i && 'Apagar trecho', valores: i ? { ...i, arquivo: i.arq } : { meio: meio(v), dia: v.inicio, de: itens(v.id, 'voo').length ? '' : v.de, para: itens(v.id, 'voo').length ? '' : v.para },
+    campos: [{ nome: 'meio', rotulo: 'Como', tipo: 'escolha', opcoes: Object.entries(TRANSPORTES).map(([valor, texto]) => ({ valor, texto, icone: valor })) }, { nome: 'de', rotulo: 'De', obrigatorio: true, dica: 'VIX ou cidade' }, { nome: 'para', rotulo: 'Para', obrigatorio: true, dica: 'MCZ ou cidade' },
+      { nome: 'dia', rotulo: 'Data', tipo: 'date' }, { nome: 'hora', rotulo: 'Saída', tipo: 'time' }, { nome: 'chega', rotulo: 'Chegada', tipo: 'time' }, { nome: 'texto', rotulo: 'Companhia ou navio', dica: 'Ex.: Azul' }, { nome: 'num', rotulo: 'Número', dica: 'Ex.: AD 4321' }, { nome: 'reserva', rotulo: 'Localizador' },
+      { nome: 'arquivo', rotulo: 'Passagem (PDF ou foto)', tipo: 'arquivo' }, { nome: 'notas', rotulo: 'Observações', tipo: 'area', dica: 'Assentos, bagagem, portão…' }] });
+  if (r?.acao === 'excluir') return apagarItem(v, { ...i, texto: nomeTrecho(i) }, 'Apagar trecho?');
+  if (!r) return;
+  for (const k of ['de', 'para']) if (r.v[k].length < 5) r.v[k] = r.v[k].toUpperCase();
+  return salvarReserva(v, i, 'voo', r.v);
+}
+async function editarEstadia(v, i) {
+  const r = await formulario({ titulo: i ? 'Editar estadia' : 'Nova estadia', excluir: i && 'Apagar estadia', valores: i ? { ...i, arquivo: i.arq } : { dia: v.inicio, diaFim: v.fim },
+    campos: [{ nome: 'texto', rotulo: 'Hotel ou casa', obrigatorio: true }, { nome: 'local', rotulo: 'Endereço', tipo: 'local', dica: 'Rua, número, cidade' }, { nome: 'dia', rotulo: 'Entrada', tipo: 'date', obrigatorio: true }, { nome: 'hora', rotulo: 'Hora da entrada', tipo: 'time' }, { nome: 'diaFim', rotulo: 'Saída', tipo: 'date', obrigatorio: true }, { nome: 'horaFim', rotulo: 'Hora da saída', tipo: 'time' },
+      { nome: 'reserva', rotulo: 'Código da reserva' }, { nome: 'link', rotulo: 'Link', tipo: 'url', dica: 'https://' }, { nome: 'arquivo', rotulo: 'Reserva (PDF ou foto)', tipo: 'arquivo' }, { nome: 'notas', rotulo: 'Observações', tipo: 'area', dica: 'Senha do wi-fi, café da manhã…' }],
+    validar: x => x.diaFim < x.dia ? 'A saída precisa ser depois da entrada.' : '' });
+  if (r?.acao === 'excluir') return apagarItem(v, i, 'Apagar estadia?');
+  if (!r) return;
+  if (r.v.link && !/^https?:\/\//i.test(r.v.link)) r.v.link = 'https://' + r.v.link;
+  return salvarReserva(v, i, 'estadia', r.v);
+}
+async function editarDeposito(v, i) {
+  const quem = privada(v) ? [S.eu] : pagantes(v).length ? pagantes(v) : [S.eu];
+  const r = await formulario({ titulo: i ? 'Editar depósito' : 'Guardar no cofrinho', excluir: i && 'Apagar', valores: i ? { ...i, valor: Math.abs(i.valor), sinal: i.valor < 0 ? 'tirar' : 'por' } : { dia: hoje(), de: quem.includes(S.eu) ? S.eu : quem[0] },
+    campos: [{ nome: 'valor', rotulo: 'Valor', tipo: 'reais', obrigatorio: true, dica: '0,00' }, { nome: 'sinal', rotulo: 'O que foi', tipo: 'escolha', opcoes: [{ valor: 'por', texto: 'Guardei' }, { valor: 'tirar', texto: 'Tirei' }] }, ...(quem.length > 1 ? [{ nome: 'de', rotulo: 'Quem', tipo: 'escolha', opcoes: quem.map(p => ({ valor: p, texto: pessoa(p).nome })) }] : []), { nome: 'dia', rotulo: 'Data', tipo: 'date' }, { nome: 'texto', rotulo: 'Anotação', dica: 'Ex.: Extra de dezembro' }],
+    validar: x => x.valor <= 0 ? 'O valor precisa ser maior que zero.' : '' });
+  if (r?.acao === 'excluir') return apagarItem(v, { ...i, texto: i.texto || reais(i.valor) }, 'Apagar do cofrinho?');
+  if (!r) return;
+  const { sinal, ...d } = r.v, antes = itens(v.id, 'deposito').filter(x => x.id !== i?.id).reduce((s, x) => s + x.valor, 0), m = metaDe(v);
+  d.valor *= sinal === 'tirar' ? -1 : 1; d.de ||= i?.de || quem[0];
+  i ? gravar(v.id, i.id, d) : criar(v.id, { tipo: 'deposito', ...d });
+  if (m && antes < m && antes + d.valor >= m) aviso('Meta batida! Partiu!'); else aviso(d.valor > 0 ? 'Guardado. A viagem ficou mais perto!' : 'Anotado');
+}
 async function editarGasto(v, i) {
   if (i?.tipo === 'acerto') return apagarItem(v, { ...i, texto: `Acerto de ${reais(i.valor)}` }, 'Apagar este acerto?');
   const pg = pagantes(v), op = pg.map(p => ({ valor: p, texto: pessoa(p).nome })), divide = pg.length > 1;
+  const fora = cambio.estrangeira(v), m = i?.moeda || fora || 'BRL', usa = fora || (i?.moeda && i.moeda !== 'BRL' ? i.moeda : null), tx = i?.cotacao || (usa && cambio.taxa(usa));
   const r = await formulario({
     titulo: i ? 'Editar gasto' : 'Novo gasto', excluir: i && 'Apagar gasto',
-    valores: i ? { ...i, como: (i.divide?.length || 1) > 1 ? 'todos' : i.divide?.[0] } : { dia: hoje() > v.fim ? v.fim : hoje(), pago: pg.includes(S.eu) ? S.eu : pg[0], como: 'todos' },
-    campos: [{ nome: 'valor', rotulo: 'Valor', tipo: 'reais', obrigatorio: true, dica: '0,00' }, { nome: 'texto', rotulo: 'Com o quê', obrigatorio: true, dica: 'Ex.: Jantar' },
+    valores: i ? { ...i, valor: i.moeda && i.moeda !== 'BRL' ? i.valorMoeda : i.valor, moeda: m, cotacao: tx ? String(tx.toFixed(4)).replace('.', ',') : '', como: (i.divide?.length || 1) > 1 ? 'todos' : i.divide?.[0] } : { dia: hoje() > v.fim ? v.fim : hoje(), pago: pg.includes(S.eu) ? S.eu : pg[0], como: 'todos', moeda: m, cotacao: tx ? tx.toFixed(4).replace('.', ',') : '' },
+    campos: [{ nome: 'valor', rotulo: 'Valor', tipo: 'reais', simbolo: usa ? '' : 'R$', obrigatorio: true, dica: '0,00' },
+      ...(usa ? [{ nome: 'moeda', rotulo: 'Moeda', tipo: 'escolha', opcoes: [usa, 'BRL'].map(x => ({ valor: x, texto: cambio.MOEDAS[x] })) }, { nome: 'cotacao', rotulo: `Quanto vale 1 ${usa} em reais`, dica: 'Ex.: 6,05', ajuda: tx ? 'Cotação do dia. Troque se pagaram outro valor no cartão.' : 'Sem internet agora: escreva a cotação.' }] : []),
+      { nome: 'texto', rotulo: 'Com o quê', obrigatorio: true, dica: 'Ex.: Jantar' }, { nome: 'cat', rotulo: 'Categoria', tipo: 'escolha', opcoes: Object.entries(CATS).map(([valor, [texto]]) => ({ valor, texto })) },
       ...(divide ? [{ nome: 'pago', rotulo: 'Quem pagou', tipo: 'escolha', opcoes: op }, { nome: 'como', rotulo: 'É gasto de quem', tipo: 'escolha', opcoes: [{ valor: 'todos', texto: 'Dividir igual' }, ...op.map(o => ({ valor: o.valor, texto: `Só ${o.texto}` }))] }] : []),
       { nome: 'dia', rotulo: 'Data', tipo: 'date' }],
-    validar: x => x.valor <= 0 ? 'O valor precisa ser maior que zero.' : '',
+    validar: x => x.valor <= 0 ? 'O valor precisa ser maior que zero.' : usa && x.moeda !== 'BRL' && !(numero(x.cotacao) > 0) ? 'Escreva a cotação para converter em reais.' : '',
   });
   if (r?.acao === 'excluir') return apagarItem(v, i, 'Apagar gasto?');
   if (!r) return;
-  const { como, ...d } = r.v;
+  const { como, cotacao, ...d } = r.v;
+  if (usa && d.moeda !== 'BRL') { d.cotacao = numero(cotacao); d.valorMoeda = d.valor; d.valor = Math.round(d.valor * d.cotacao); } else Object.assign(d, { moeda: 'BRL', cotacao: null, valorMoeda: null });
   d.pago ||= i?.pago || pg[0] || S.eu;
   d.divide = !divide ? i?.divide || [d.pago] : como === 'todos' ? pg : [como];
   i ? gravar(v.id, i.id, d) : criar(v.id, { tipo: 'gasto', ...d });
@@ -154,7 +202,7 @@ export const ACOES = {
     if (r === 'editar') editarViagem(v); else if (r === 'apagar') apagarViagem(v);
   },
   async 'mais-secoes'() {
-    const v = atual(), l = ['pendencias', 'mala', 'passeios', 'dinheiro', 'diario', 'clima'];
+    const v = atual(), l = ['voos', 'pendencias', 'mala', 'passeios', 'dinheiro', 'cofrinho', 'diario', 'clima'];
     const r = await menu(v.nome, l.map(s => ({ valor: s, texto: SECOES[s], icone: iconeDe(s) })));
     if (r) location.hash = `#/v/${v.id}/${r}`;
   },
@@ -216,6 +264,19 @@ export const ACOES = {
     if (ja) return aviso('Este passeio já está no roteiro');
     criar(vid(), { tipo: 'roteiro', passeio: i.id, texto: i.texto, dia: i.dia || '', hora: i.hora || '', diaFim: '', local: i.local || null, notas: i.notas || '' });
     aviso(i.dia ? 'Colocado no roteiro' : 'Colocado no roteiro, falta definir o dia');
+  },
+  filtrar(el) { S.filtro = el.dataset.id; redesenhar(); },
+  'novo-voo': () => editarVoo(atual()), 'editar-voo': el => editarVoo(atual(), item(vid(), el.dataset.id)),
+  'nova-estadia': () => editarEstadia(atual()), 'editar-estadia': el => editarEstadia(atual(), item(vid(), el.dataset.id)),
+  'novo-deposito': () => metaDe(atual()) ? editarDeposito(atual()) : ACOES.meta(), 'editar-deposito': el => editarDeposito(atual(), item(vid(), el.dataset.id)),
+  async meta() {
+    const v = atual(), r = await formulario({ titulo: 'Meta do cofrinho', valores: { meta: metaDe(v) || null }, campos: [{ nome: 'meta', rotulo: 'Quanto querem juntar', tipo: 'reais', dica: '0,00', obrigatorio: true }] });
+    if (r) gravarViagem(v.id, { meta: r.v.meta });
+  },
+  imprimir() {
+    document.querySelector('.impresso')?.remove();
+    const d = document.createElement('div'); d.className = 'impresso'; d.innerHTML = impresso(atual()); document.body.append(d);
+    print();
   },
   'novo-doc': () => editarDoc(atual()),
   'editar-doc': el => editarDoc(atual(), item(vid(), el.dataset.id)),

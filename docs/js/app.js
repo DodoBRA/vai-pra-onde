@@ -9,6 +9,8 @@ import { previsao, situacao } from './clima.js';
 import { inicio, resumo, cabecalho, navegacao, TELAS, SECOES, BOTAO } from './secoes.js';
 import { ACOES, FORMS, ligar } from './acoes.js';
 import { fase, faltam } from './embarque.js';
+import * as cambio from './cambio.js';
+import { centavos, reais } from './util.js';
 
 const app = $('#app'), t0 = performance.now();
 const demo = ['localhost', '127.0.0.1'].includes(location.hostname) && !new URLSearchParams(location.search).has('nuvem');
@@ -72,7 +74,7 @@ function pintar() {
   if (sec === 'mapa') { mapa.montar($('#mapa'), v.id, S.itens[v.id] || []).catch(() => { $('#mapa').innerHTML = '<p class="legenda">O mapa precisa de internet para abrir.</p>'; }); mapaVazio(v); }
 }
 function mapaVazio(v) {
-  const n = (S.itens[v.id] || []).filter(i => i.tipo === 'roteiro' && i.dia && i.local?.lat != null).length;
+  const n = (S.itens[v.id] || []).filter(i => ['roteiro', 'estadia'].includes(i.tipo) && i.dia && i.local?.lat != null).length;
   $('.mapa-vazio').hidden = n > 0; $('.mapa-botoes').hidden = !n;
 }
 addEventListener('hashchange', () => { if (ultimaRota) rolagens[ultimaRota] = scrollY; $$('dialog').forEach(d => { d.close(); d.remove(); }); desenhar(); });
@@ -116,6 +118,7 @@ function receberViagens(l, doCache) {
   for (const id of Object.keys(ouvintes)) if (!ids.has(id)) { ouvintes[id]?.(); delete ouvintes[id]; delete S.itens[id]; }
   if (!doCache) arq.limparSemAcesso(ids);
   S.viagens.filter(v => !passou(v)).forEach(v => ouvirItens(v.id));
+  if (S.viagens.some(v => !passou(v) && cambio.estrangeira(v))) cambio.atualizar().then(x => x && desenhar());
   desenhar(); fecharSplash();
 }
 const erroLeitura = e => { console.error(e); fecharSplash(); aviso('Não deu para carregar as viagens. Confira a internet.', 'erro'); };
@@ -161,7 +164,8 @@ document.addEventListener('submit', e => {
   const t = f.texto.value.trim();
   if (t) { f.texto.value = ''; FORMS[f.dataset.form](t); }
 });
-document.addEventListener('input', e => { if (e.target.matches('[data-busca]')) { S.busca = e.target.value; desenhar(); } });
+document.addEventListener('input', e => {
+  if (e.target.matches('[data-conv]')) $('output', e.target.closest('.conversor')).textContent = reais(Math.round((centavos(e.target.value) || 0) * (cambio.taxa(e.target.dataset.conv) || 0))); if (e.target.matches('[data-busca]')) { S.busca = e.target.value; desenhar(); } });
 addEventListener('offline', () => aviso('Sem internet: suas mudanças sincronizam quando o sinal voltar'));
 
 async function comecar() {
