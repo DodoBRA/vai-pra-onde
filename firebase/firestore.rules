@@ -41,6 +41,29 @@ service cloud.firestore {
           && request.resource.data.mime.matches('image/.*|application/pdf');
       }
     }
+    // Lugares marcados no mapa: já fui e sonhos.
+    match /lugares/{l} {
+      allow read: if membro() && visivel(resource.data);
+      allow create: if membro() && valida(request.resource.data) && request.resource.data.dono == request.auth.uid;
+      allow update: if membro() && visivel(resource.data) && valida(request.resource.data) && request.resource.data.dono == resource.data.dono;
+      allow delete: if membro() && visivel(resource.data);
+    }
+    // Postais: quem recebe o link abre sem conta. Só dá para ler um por vez, com o código dele; a lista é da família.
+    match /postais/{p} {
+      allow get: if true;
+      allow list: if membro() && visivel(resource.data);
+      allow create: if membro() && valida(request.resource.data) && request.resource.data.dono == request.auth.uid;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visto', 'coracao'])
+        && request.resource.data.visto == true && request.resource.data.get('coracao', false) is bool;
+      allow delete: if membro() && resource.data.dono == request.auth.uid;
+      match /arquivos/{a} {
+        allow get: if true;
+        allow create: if membro() && get(/databases/$(db)/documents/postais/$(p)).data.dono == request.auth.uid
+          && request.resource.data.keys().hasOnly(['n', 'tam', 'mime', 'dados'])
+          && request.resource.data.dados is bytes && request.resource.data.mime == 'image/jpeg';
+        allow delete: if membro() && get(/databases/$(db)/documents/postais/$(p)).data.dono == request.auth.uid;
+      }
+    }
     match /modelos/{m} {
       allow read: if membro() && visivel(resource.data);
       allow create: if membro() && valida(request.resource.data) && request.resource.data.dono == request.auth.uid;
