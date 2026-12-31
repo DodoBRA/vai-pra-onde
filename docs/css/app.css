@@ -28,6 +28,7 @@ small { font-size: .84rem; color: var(--tinta2); }
 #splash.sai { opacity: 0; transform: scale(1.06); pointer-events: none; }
 .splash-midia { position: relative; width: min(82vw, 58vh, 460px); aspect-ratio: 1; border-radius: 23%; overflow: hidden; box-shadow: 0 30px 60px -20px rgb(5 40 80 / .6); animation: pula .7s var(--mola); }
 .splash-midia > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.socorro { display: grid; gap: 10px; justify-items: center; width: min(82vw, 340px); text-align: center; color: var(--papel); } .socorro p { margin: 0; } .socorro .bt.texto { color: var(--papel); }
 .splash-pontos { display: flex; gap: 10px; }
 .splash-pontos i { width: 12px; height: 12px; border-radius: 50%; background: var(--papel); animation: quica .9s infinite alternate; }
 .splash-pontos i:nth-child(2) { animation-delay: .15s; } .splash-pontos i:nth-child(3) { animation-delay: .3s; }
