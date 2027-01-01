@@ -157,7 +157,7 @@ const erroLeitura = e => { console.error(e); fecharSplash(); aviso('Não deu par
 function telaLogin(msg = '') {
   app.innerHTML = `<main class="login"><img src="img/splash.jpg" alt="Vai Pra Onde?" width="1080" height="1080"><form><h1>Bora viajar?</h1>
     <div class="campo"><label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required></div>
-    <div class="campo"><label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required></div>
+    <div class="campo"><label for="senha">Senha</label><div class="senha"><input id="senha" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required><button type="button" data-olho aria-label="Mostrar a senha">${ic('olho')}</button></div></div>
     <p class="erro" role="alert">${esc(msg)}</p><button class="bt cheio">Entrar</button><button type="button" class="bt texto" data-redefinir>Esqueci a senha</button></form></main>`;
   const f = $('form', app), erro = $('.erro', app);
   f.onsubmit = async e => {
@@ -168,6 +168,13 @@ function telaLogin(msg = '') {
       erro.textContent = { 'auth/network-request-failed': 'Sem internet. Tente de novo quando voltar o sinal.', 'auth/too-many-requests': 'Muitas tentativas. Espere alguns minutos.' }[x.code] || 'E-mail ou senha não conferem.';
       $('.bt', f).disabled = false;
     }
+  };
+  $('[data-olho]', f).onclick = e => {
+    const i = $('#senha'), ver = i.type === 'password', fim = i.value.length;
+    i.type = ver ? 'text' : 'password';
+    e.currentTarget.innerHTML = ic(ver ? 'olhoFechado' : 'olho');
+    e.currentTarget.setAttribute('aria-label', ver ? 'Esconder a senha' : 'Mostrar a senha');
+    i.focus({ preventScroll: true }); i.setSelectionRange(fim, fim);
   };
   $('[data-redefinir]').onclick = async () => {
     const m = $('#email').value.trim();
