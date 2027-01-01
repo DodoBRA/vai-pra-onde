@@ -1,5 +1,5 @@
 // Mude VERSAO a cada publicação: é isso que faz os celulares pegarem a versão nova.
-const VERSAO = 'v8';
+const VERSAO = 'v9';
 const CASCA = `vpo-casca-${VERSAO}`;
 const FONTES = 'vpo-fontes';
 const FB = 'https://www.gstatic.com/firebasejs/12.6.0/';
